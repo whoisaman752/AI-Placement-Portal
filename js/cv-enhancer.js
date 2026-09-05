@@ -21,34 +21,118 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentStructuredResume = null;
     let currentSuggestions = [];
 
+    const quickUploadArea = document.getElementById('quickUploadArea');
+    const quickResumeFile = document.getElementById('quickResumeFile');
+    const quickFileBadge = document.getElementById('quickFileBadge');
+    const quickFileName = document.getElementById('quickFileName');
+    const quickRemoveFile = document.getElementById('quickRemoveFile');
+
+    // Quick upload click handler
+    if (quickUploadArea && quickResumeFile) {
+        quickUploadArea.addEventListener('click', () => quickResumeFile.click());
+
+        quickResumeFile.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const formData = new FormData();
+            formData.append('resume_file', file);
+
+            quickUploadArea.classList.add('opacity-50');
+
+            fetch('backend/resume/upload_resume.php', {
+                method: 'POST',
+                body: formData
+            })
+            .then(res => res.json())
+            .then(data => {
+                quickUploadArea.classList.remove('opacity-50');
+                if (!data.success) {
+                    alert('Upload Error: ' + data.message);
+                    return;
+                }
+
+                currentResumeId = data.resume_id;
+                quickFileName.textContent = data.file_name;
+                quickFileBadge.classList.remove('d-none');
+
+                // Refresh dropdown lists and auto-select new resume
+                loadUserData(data.resume_id);
+            })
+            .catch(err => {
+                quickUploadArea.classList.remove('opacity-50');
+                alert('Connection error during upload.');
+            });
+        });
+    }
+
+    if (quickRemoveFile) {
+        quickRemoveFile.addEventListener('click', (e) => {
+            e.stopPropagation();
+            quickResumeFile.value = '';
+            quickFileBadge.classList.add('d-none');
+            currentResumeId = 0;
+            if (resumeSelect) resumeSelect.value = '';
+        });
+    }
+
     // Load user resumes and analyses on page init
     loadUserData();
 
-    function loadUserData() {
+    function loadUserData(selectResumeId = 0) {
         fetch('backend/cv/get_enhancement.php')
             .then(res => res.json())
             .then(data => {
                 if (!data.success) return;
 
-                if (resumeSelect && data.resumes) {
-                    resumeSelect.innerHTML = '<option value="">-- Select Uploaded Resume --</option>';
-                    data.resumes.forEach(r => {
+                if (resumeSelect) {
+                    resumeSelect.innerHTML = '';
+                    if (data.resumes && data.resumes.length > 0) {
+                        const defaultOpt = document.createElement('option');
+                        defaultOpt.value = '';
+                        defaultOpt.textContent = '-- Select Uploaded Resume --';
+                        resumeSelect.appendChild(defaultOpt);
+
+                        data.resumes.forEach(r => {
+                            const opt = document.createElement('option');
+                            opt.value = r.id;
+                            const dateStr = r.created_at ? new Date(r.created_at).toLocaleDateString() : '';
+                            opt.textContent = `${r.file_name} ${dateStr ? '(' + dateStr + ')' : ''}`;
+                            resumeSelect.appendChild(opt);
+                        });
+
+                        if (selectResumeId > 0) {
+                            resumeSelect.value = selectResumeId;
+                        }
+                    } else {
                         const opt = document.createElement('option');
-                        opt.value = r.id;
-                        opt.textContent = `${r.file_name} (${new Date(r.uploaded_at).toLocaleDateString()})`;
+                        opt.value = '';
+                        opt.textContent = '-- No Uploaded Resumes (Upload new above) --';
                         resumeSelect.appendChild(opt);
-                    });
+                    }
                 }
 
-                if (analysisSelect && data.analyses) {
-                    analysisSelect.innerHTML = '<option value="">-- Or Select Past ATS Analysis --</option>';
-                    data.analyses.forEach(a => {
+                if (analysisSelect) {
+                    analysisSelect.innerHTML = '';
+                    if (data.analyses && data.analyses.length > 0) {
+                        const defaultOpt = document.createElement('option');
+                        defaultOpt.value = '';
+                        defaultOpt.textContent = '-- Optional Past Analysis --';
+                        analysisSelect.appendChild(defaultOpt);
+
+                        data.analyses.forEach(a => {
+                            const opt = document.createElement('option');
+                            opt.value = a.id;
+                            opt.dataset.resumeId = a.resume_id;
+                            opt.textContent = `Analysis #${a.id} - ${a.jd_title} (ATS: ${a.ats_score}%)`;
+                            analysisSelect.appendChild(opt);
+                        });
+                    } else {
                         const opt = document.createElement('option');
-                        opt.value = a.id;
-                        opt.dataset.resumeId = a.resume_id;
-                        opt.textContent = `Analysis #${a.id} - ${a.jd_title} (ATS: ${a.ats_score}%)`;
+                        opt.value = '';
+                        opt.textContent = '-- No Past ATS Analysis Found --';
                         analysisSelect.appendChild(opt);
-                    });
+                    }
                 }
             })
             .catch(err => console.error(err));

@@ -48,18 +48,34 @@ include 'includes/header.php';
                 <div class="card shadow-sm border-0 rounded-4">
                     <div class="card-body p-4 p-md-5">
                         <h4 class="fw-bold mb-4 d-flex align-items-center gap-2">
-                            <span class="badge bg-primary rounded-circle">1</span> Select Resume & Target Job Description
+                            <span class="badge bg-primary rounded-circle">1</span> Select or Upload Resume & Target Job Description
                         </h4>
 
                         <div class="row g-4">
                             <div class="col-md-6">
-                                <label for="resumeSelect" class="form-label fw-semibold text-muted">Select Uploaded Resume <span class="text-danger">*</span></label>
-                                <select id="resumeSelect" class="form-select rounded-3 p-3">
-                                    <option value="">-- Loading Resumes --</option>
-                                </select>
+                                <!-- Upload New Resume Option -->
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold text-muted">Upload New Resume (PDF / DOCX)</label>
+                                    <div id="quickUploadArea" class="border border-2 border-dashed rounded-3 p-3 text-center bg-light cursor-pointer">
+                                        <span class="fs-4 text-primary">📄</span>
+                                        <div class="small fw-medium">Click or Drag & Drop new resume file</div>
+                                        <input type="file" id="quickResumeFile" class="d-none" accept=".pdf,.docx,.doc">
+                                    </div>
+                                    <div id="quickFileBadge" class="p-2 bg-success-subtle text-success border border-success-subtle rounded-3 mt-2 d-none d-flex justify-content-between align-items-center small">
+                                        <span id="quickFileName">resume.pdf</span>
+                                        <button type="button" id="quickRemoveFile" class="btn-close btn-close-xs"></button>
+                                    </div>
+                                </div>
 
-                                <div class="mt-3">
-                                    <label for="analysisSelect" class="form-label fw-semibold text-muted">Or Choose Past ATS Analysis</label>
+                                <div class="mb-3">
+                                    <label for="resumeSelect" class="form-label fw-semibold text-muted">Or Select Previously Uploaded Resume</label>
+                                    <select id="resumeSelect" class="form-select rounded-3 p-3">
+                                        <option value="">-- Select Uploaded Resume --</option>
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label for="analysisSelect" class="form-label fw-semibold text-muted">Or Select Past ATS Analysis</label>
                                     <select id="analysisSelect" class="form-select rounded-3 p-3">
                                         <option value="">-- Optional Past Analysis --</option>
                                     </select>
@@ -68,7 +84,7 @@ include 'includes/header.php';
 
                             <div class="col-md-6">
                                 <label for="jdText" class="form-label fw-semibold text-muted">Target Job Description <span class="text-danger">*</span></label>
-                                <textarea id="jdText" class="form-control rounded-3" rows="6" placeholder="Paste target job requirements and responsibilities here..."></textarea>
+                                <textarea id="jdText" class="form-control rounded-3" rows="9" placeholder="Paste target job requirements and responsibilities here..."></textarea>
                             </div>
                         </div>
 

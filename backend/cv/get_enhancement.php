@@ -13,7 +13,7 @@ $user_id = (int)$_SESSION['user_id'];
 
 // Get recent resumes
 $resumes = [];
-$stmt = $conn->prepare("SELECT id, file_name, uploaded_at FROM resumes WHERE user_id = ? ORDER BY id DESC LIMIT 10");
+$stmt = $conn->prepare("SELECT id, file_name, created_at FROM resumes WHERE user_id = ? ORDER BY id DESC LIMIT 10");
 $stmt->bind_param("i", $user_id);
 $stmt->execute();
 $r_res = $stmt->get_result();
