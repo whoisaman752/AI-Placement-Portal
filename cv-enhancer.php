@@ -56,14 +56,21 @@ include 'includes/header.php';
                                 <!-- Upload New Resume Option -->
                                 <div class="mb-3">
                                     <label class="form-label fw-semibold text-muted">Upload New Resume (PDF / DOCX)</label>
-                                    <div id="quickUploadArea" class="border border-2 border-dashed rounded-3 p-3 text-center bg-light cursor-pointer">
-                                        <span class="fs-4 text-primary">📄</span>
-                                        <div class="small fw-medium">Click or Drag & Drop new resume file</div>
+                                    <div id="quickUploadArea" class="border border-2 border-dashed rounded-3 p-3 text-center bg-light">
+                                        <div class="fs-3 text-primary mb-1">📄</div>
+                                        <div class="small fw-semibold text-dark mb-1">Drag & Drop your Resume here</div>
+                                        <p class="text-muted small mb-2">Supports PDF & DOCX formats (Max 10MB)</p>
+                                        <label for="quickResumeFile" class="btn btn-outline-primary btn-sm rounded-pill px-3 shadow-sm">
+                                            Browse File
+                                        </label>
                                         <input type="file" id="quickResumeFile" class="d-none" accept=".pdf,.docx,.doc">
                                     </div>
                                     <div id="quickFileBadge" class="p-2 bg-success-subtle text-success border border-success-subtle rounded-3 mt-2 d-none d-flex justify-content-between align-items-center small">
-                                        <span id="quickFileName">resume.pdf</span>
-                                        <button type="button" id="quickRemoveFile" class="btn-close btn-close-xs"></button>
+                                        <div class="d-flex align-items-center gap-2 text-truncate me-2">
+                                            <span>📌</span>
+                                            <span id="quickFileName" class="fw-medium text-truncate">resume.pdf</span>
+                                        </div>
+                                        <button type="button" id="quickRemoveFile" class="btn-close text-danger" aria-label="Remove"></button>
                                     </div>
                                 </div>
 

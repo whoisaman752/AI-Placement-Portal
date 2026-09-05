@@ -27,14 +27,48 @@ document.addEventListener('DOMContentLoaded', () => {
     const quickFileName = document.getElementById('quickFileName');
     const quickRemoveFile = document.getElementById('quickRemoveFile');
 
-    // Quick upload click handler
+    // Quick upload & Drag-and-Drop handler
     if (quickUploadArea && quickResumeFile) {
-        quickUploadArea.addEventListener('click', () => quickResumeFile.click());
+
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            quickUploadArea.addEventListener(eventName, preventDefaults, false);
+            document.body.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            quickUploadArea.addEventListener(eventName, () => {
+                quickUploadArea.classList.add('bg-primary-subtle', 'border-primary');
+            }, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            quickUploadArea.addEventListener(eventName, () => {
+                quickUploadArea.classList.remove('bg-primary-subtle', 'border-primary');
+            }, false);
+        });
+
+        quickUploadArea.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            if (files && files.length > 0) {
+                quickResumeFile.files = files;
+                handleFileUpload(files[0]);
+            }
+        });
 
         quickResumeFile.addEventListener('change', (e) => {
             const file = e.target.files[0];
-            if (!file) return;
+            if (file) {
+                handleFileUpload(file);
+            }
+        });
 
+        function handleFileUpload(file) {
             const formData = new FormData();
             formData.append('resume_file', file);
 
@@ -63,7 +97,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 quickUploadArea.classList.remove('opacity-50');
                 alert('Connection error during upload.');
             });
-        });
+        }
     }
 
     if (quickRemoveFile) {
