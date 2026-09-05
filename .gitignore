@@ -23,3 +23,8 @@ Thumbs.db
 
 # PHP generated files
 /vendor/
+
+# User uploads & Python bytecode
+uploads/
+__pycache__/
+*.pyc

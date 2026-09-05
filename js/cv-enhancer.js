@@ -1,0 +1,377 @@
+/**
+ * CollegeConnect V2 - CV Enhancer Frontend Controller
+ */
+
+document.addEventListener('DOMContentLoaded', () => {
+    const resumeSelect = document.getElementById('resumeSelect');
+    const analysisSelect = document.getElementById('analysisSelect');
+    const jdText = document.getElementById('jdText');
+    const generateBtn = document.getElementById('generateBtn');
+
+    const enhancementsContainer = document.getElementById('enhancementsContainer');
+    const suggestionsList = document.getElementById('suggestionsList');
+    const unsupportedContainer = document.getElementById('unsupportedContainer');
+    const baselineScoreDisplay = document.getElementById('baselineScoreDisplay');
+
+    const compileBtn = document.getElementById('compileBtn');
+    const comparisonContainer = document.getElementById('comparisonContainer');
+
+    let currentResumeId = 0;
+    let currentAnalysisId = 0;
+    let currentStructuredResume = null;
+    let currentSuggestions = [];
+
+    // Load user resumes and analyses on page init
+    loadUserData();
+
+    function loadUserData() {
+        fetch('backend/cv/get_enhancement.php')
+            .then(res => res.json())
+            .then(data => {
+                if (!data.success) return;
+
+                if (resumeSelect && data.resumes) {
+                    resumeSelect.innerHTML = '<option value="">-- Select Uploaded Resume --</option>';
+                    data.resumes.forEach(r => {
+                        const opt = document.createElement('option');
+                        opt.value = r.id;
+                        opt.textContent = `${r.file_name} (${new Date(r.uploaded_at).toLocaleDateString()})`;
+                        resumeSelect.appendChild(opt);
+                    });
+                }
+
+                if (analysisSelect && data.analyses) {
+                    analysisSelect.innerHTML = '<option value="">-- Or Select Past ATS Analysis --</option>';
+                    data.analyses.forEach(a => {
+                        const opt = document.createElement('option');
+                        opt.value = a.id;
+                        opt.dataset.resumeId = a.resume_id;
+                        opt.textContent = `Analysis #${a.id} - ${a.jd_title} (ATS: ${a.ats_score}%)`;
+                        analysisSelect.appendChild(opt);
+                    });
+                }
+            })
+            .catch(err => console.error(err));
+    }
+
+    if (analysisSelect) {
+        analysisSelect.addEventListener('change', () => {
+            const selectedOpt = analysisSelect.options[analysisSelect.selectedIndex];
+            if (selectedOpt && selectedOpt.dataset.resumeId) {
+                resumeSelect.value = selectedOpt.dataset.resumeId;
+            }
+        });
+    }
+
+    // Step 1: Generate AI Enhancements
+    if (generateBtn) {
+        generateBtn.addEventListener('click', () => {
+            currentResumeId = parseInt(resumeSelect.value) || 0;
+            currentAnalysisId = parseInt(analysisSelect.value) || 0;
+            const jd = jdText.value.trim();
+
+            if (currentResumeId <= 0) {
+                alert('Please select a resume to enhance.');
+                return;
+            }
+
+            if (!jd && currentAnalysisId <= 0) {
+                alert('Please provide a target job description or select a past ATS analysis.');
+                return;
+            }
+
+            setBtnLoading(generateBtn, true, 'Generating AI Enhancements...');
+
+            fetch('backend/cv/generate_suggestions.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    resume_id: currentResumeId,
+                    analysis_id: currentAnalysisId,
+                    jd_text: jd
+                })
+            })
+            .then(res => res.json())
+            .then(data => {
+                setBtnLoading(generateBtn, false, '✨ Generate AI Enhancements');
+
+                if (!data.success) {
+                    alert('Error: ' + data.message);
+                    return;
+                }
+
+                currentStructuredResume = data.structured_resume;
+                currentSuggestions = data.suggestions;
+
+                // Render baseline ATS score
+                if (data.ats_analysis && baselineScoreDisplay) {
+                    baselineScoreDisplay.textContent = Math.round(data.ats_analysis.ats_score || 0) + '%';
+                }
+
+                renderSuggestions(data.suggestions);
+                renderUnsupportedSkills(data.unsupported_skills);
+
+                enhancementsContainer.classList.remove('d-none');
+                enhancementsContainer.scrollIntoView({ behavior: 'smooth' });
+            })
+            .catch(err => {
+                setBtnLoading(generateBtn, false, '✨ Generate AI Enhancements');
+                alert('Connection error while generating AI enhancements.');
+            });
+        });
+    }
+
+    function renderSuggestions(suggestions) {
+        suggestionsList.innerHTML = '';
+
+        if (!suggestions || suggestions.length === 0) {
+            suggestionsList.innerHTML = `
+                <div class="alert alert-success rounded-3 p-3">
+                    🎉 Excellent work! Your resume wording is strong and no weak phrasing was detected.
+                </div>
+            `;
+            return;
+        }
+
+        suggestions.forEach(s => {
+            const card = document.createElement('div');
+            card.className = 'card border-0 shadow-sm rounded-4 mb-3 p-4 bg-white';
+            card.id = `sug-card-${s.id}`;
+
+            let statusBadge = '<span class="badge bg-success">SUPPORTED</span>';
+            if (s.evidence_status === 'PARTIALLY_SUPPORTED') {
+                statusBadge = '<span class="badge bg-warning text-dark">PARTIALLY SUPPORTED</span>';
+            } else if (s.evidence_status === 'UNSUPPORTED') {
+                statusBadge = '<span class="badge bg-danger">UNSUPPORTED</span>';
+            }
+
+            let actionButtons = `
+                <div class="d-flex gap-2 mt-3" id="sug-actions-${s.id}">
+                    <button type="button" class="btn btn-sm btn-success rounded-pill px-3 accept-btn" data-id="${s.id}">
+                        ✓ Accept
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 edit-btn" data-id="${s.id}">
+                        ✏️ Edit
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 reject-btn" data-id="${s.id}">
+                        ✗ Reject
+                    </button>
+                </div>
+            `;
+
+            if (s.evidence_status === 'UNSUPPORTED') {
+                actionButtons = `
+                    <div class="alert alert-warning small rounded-3 mt-3 mb-0">
+                        ⚠️ <strong>Anti-Fabrication Policy:</strong> This suggestion contains claims lacking evidence in your original resume and cannot be auto-accepted.
+                    </div>
+                `;
+            }
+
+            card.innerHTML = `
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="badge bg-secondary-subtle text-dark px-3 py-1 rounded-pill text-uppercase fw-semibold small">
+                        Section: ${s.section}
+                    </span>
+                    ${statusBadge}
+                </div>
+
+                <div class="mb-2">
+                    <small class="text-muted fw-bold d-block">Original Text:</small>
+                    <div class="p-2 bg-light rounded-3 text-muted border text-decoration-line-through small">${escapeHtml(s.original_text)}</div>
+                </div>
+
+                <div class="mb-2">
+                    <small class="text-success fw-bold d-block">AI Suggested Enhancement:</small>
+                    <div id="sug-text-${s.id}" class="p-2 bg-success-subtle text-success border border-success-subtle rounded-3 fw-medium small">${escapeHtml(s.suggested_text)}</div>
+                </div>
+
+                <small class="text-muted d-block mb-1"><strong>Reason:</strong> ${escapeHtml(s.reason)}</small>
+                ${actionButtons}
+            `;
+
+            suggestionsList.appendChild(card);
+        });
+
+        attachSuggestionEvents();
+    }
+
+    function renderUnsupportedSkills(unsupported) {
+        unsupportedContainer.innerHTML = '';
+        if (!unsupported || unsupported.length === 0) {
+            unsupportedContainer.innerHTML = '<p class="text-muted small">No unsupported missing skills detected.</p>';
+            return;
+        }
+
+        unsupported.forEach(u => {
+            const badge = document.createElement('div');
+            badge.className = 'p-3 bg-light border rounded-3 mb-2 d-flex align-items-center justify-content-between';
+            badge.innerHTML = `
+                <div>
+                    <strong class="text-dark">Missing Skill: ${escapeHtml(u.skill)}</strong>
+                    <div class="small text-muted">${escapeHtml(u.recommendation)}</div>
+                </div>
+                <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 rounded-pill">
+                    Evidence: Not Found
+                </span>
+            `;
+            unsupportedContainer.appendChild(badge);
+        });
+    }
+
+    function attachSuggestionEvents() {
+        document.querySelectorAll('.accept-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const id = btn.dataset.id;
+                sendSuggestionAction(id, 'accept', null);
+            });
+        });
+
+        document.querySelectorAll('.reject-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const id = btn.dataset.id;
+                sendSuggestionAction(id, 'reject', null);
+            });
+        });
+
+        document.querySelectorAll('.edit-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const id = btn.dataset.id;
+                const sugDiv = document.getElementById(`sug-text-${id}`);
+                const currentText = sugDiv.textContent;
+
+                const newText = prompt('Edit your enhanced wording:', currentText);
+                if (newText && newText.trim() !== '') {
+                    sendSuggestionAction(id, 'edit', newText.trim());
+                }
+            });
+        });
+    }
+
+    function sendSuggestionAction(suggestionId, action, editedText) {
+        fetch('backend/cv/save_suggestion.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                suggestion_id: suggestionId,
+                action: action,
+                edited_text: editedText
+            })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (!data.success) {
+                alert('Error: ' + data.message);
+                return;
+            }
+
+            const actionsDiv = document.getElementById(`sug-actions-${suggestionId}`);
+            if (actionsDiv) {
+                if (action === 'accept') {
+                    actionsDiv.innerHTML = '<span class="badge bg-success px-3 py-2 rounded-pill">✓ Accepted</span>';
+                } else if (action === 'reject') {
+                    actionsDiv.innerHTML = '<span class="badge bg-secondary px-3 py-2 rounded-pill">✗ Rejected</span>';
+                } else if (action === 'edit') {
+                    document.getElementById(`sug-text-${suggestionId}`).textContent = editedText;
+                    actionsDiv.innerHTML = '<span class="badge bg-info text-dark px-3 py-2 rounded-pill">✏️ User Edited & Approved</span>';
+                }
+            }
+        })
+        .catch(err => alert('Failed to save suggestion action.'));
+    }
+
+    // Step 2: Compile Enhanced CV PDF & Run ATS Re-analysis
+    if (compileBtn) {
+        compileBtn.addEventListener('click', () => {
+            const jd = jdText.value.trim();
+
+            setBtnLoading(compileBtn, true, 'Compiling Jake\'s Resume PDF & Running ATS Re-Analysis...');
+
+            fetch('backend/cv/compile_cv.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    resume_id: currentResumeId,
+                    analysis_id: currentAnalysisId,
+                    jd_text: jd,
+                    structured_resume: currentStructuredResume
+                })
+            })
+            .then(res => res.json())
+            .then(data => {
+                setBtnLoading(compileBtn, false, '📄 Generate Enhanced CV (Jake\'s Resume LaTeX)');
+
+                if (!data.success) {
+                    alert('Error: ' + data.message);
+                    return;
+                }
+
+                renderComparisonDashboard(data);
+                comparisonContainer.classList.remove('d-none');
+                comparisonContainer.scrollIntoView({ behavior: 'smooth' });
+            })
+            .catch(err => {
+                setBtnLoading(compileBtn, false, '📄 Generate Enhanced CV (Jake\'s Resume LaTeX)');
+                alert('Connection error while compiling PDF.');
+            });
+        });
+    }
+
+    function renderComparisonDashboard(data) {
+        document.getElementById('beforeScore').textContent = Math.round(data.before_ats_score) + '%';
+        document.getElementById('afterScore').textContent = Math.round(data.after_ats_score) + '%';
+
+        const deltaElem = document.getElementById('scoreDelta');
+        const delta = data.score_delta;
+        if (delta >= 0) {
+            deltaElem.className = 'badge bg-success fs-6 px-3 py-2 rounded-pill';
+            deltaElem.textContent = `+${delta} Points Improvement`;
+        } else {
+            deltaElem.className = 'badge bg-danger fs-6 px-3 py-2 rounded-pill';
+            deltaElem.textContent = `${delta} Points`;
+        }
+
+        // Breakdown bars
+        const after = data.after_ats || {};
+        const setBar = (valId, barId, score) => {
+            const rounded = Math.round(score || 0);
+            document.getElementById(valId).textContent = rounded + '%';
+            document.getElementById(barId).style.width = rounded + '%';
+        };
+
+        setBar('valCompTech', 'barCompTech', after.skill_match_score);
+        setBar('valCompKw', 'barCompKw', after.keyword_match_score);
+        setBar('valCompSim', 'barCompSim', after.jd_similarity_score);
+        setBar('valCompStruct', 'barCompStruct', after.structure_score);
+        setBar('valCompExp', 'barCompExp', after.experience_score);
+
+        // Preview & Download URLs
+        const previewIframe = document.getElementById('pdfPreviewFrame');
+        const downloadLink = document.getElementById('downloadPdfBtn');
+
+        if (previewIframe) {
+            previewIframe.src = `backend/cv/preview_cv.php?id=${data.enhanced_id}`;
+        }
+        if (downloadLink) {
+            downloadLink.href = `backend/cv/download_cv.php?id=${data.enhanced_id}`;
+        }
+    }
+
+    function setBtnLoading(btn, isLoading, defaultText) {
+        if (isLoading) {
+            btn.disabled = true;
+            btn.innerHTML = `<span class="spinner-border spinner-border-sm me-2" role="status"></span> Processing...`;
+        } else {
+            btn.disabled = false;
+            btn.innerHTML = defaultText;
+        }
+    }
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return str.replace(/&/g, "&amp;")
+                  .replace(/</g, "&lt;")
+                  .replace(/>/g, "&gt;")
+                  .replace(/"/g, "&quot;")
+                  .replace(/'/g, "&#039;");
+    }
+});
