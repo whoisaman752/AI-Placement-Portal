@@ -130,8 +130,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         data.resumes.forEach(r => {
                             const opt = document.createElement('option');
                             opt.value = r.id;
-                            const dateStr = r.created_at ? new Date(r.created_at).toLocaleDateString() : '';
-                            opt.textContent = `${r.file_name} ${dateStr ? '(' + dateStr + ')' : ''}`;
+                            const dateStr = r.created_at || '';
+                            opt.textContent = dateStr ? `${r.file_name} — ${dateStr}` : r.file_name;
                             resumeSelect.appendChild(opt);
                         });
 
@@ -158,7 +158,8 @@ document.addEventListener('DOMContentLoaded', () => {
                             const opt = document.createElement('option');
                             opt.value = a.id;
                             opt.dataset.resumeId = a.resume_id;
-                            opt.textContent = `Analysis #${a.id} - ${a.jd_title} (ATS: ${a.ats_score}%)`;
+                            const dateSuffix = a.created_at ? ` — ${a.created_at}` : '';
+                            opt.textContent = `Analysis #${a.id} — ${a.jd_title} — ATS: ${a.ats_score}%${dateSuffix}`;
                             analysisSelect.appendChild(opt);
                         });
                     } else {
@@ -169,7 +170,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                 }
             })
-            .catch(err => console.error(err));
+            .catch(err => {
+                console.error(err);
+                // #region agent log
+                fetch('http://127.0.0.1:7382/ingest/c58ac123-1e8b-46ec-8db8-a73938c5fd2c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2f46e0'},body:JSON.stringify({sessionId:'2f46e0',location:'cv-enhancer.js:loadUserData',message:'Failed to load dropdown data',data:{error:String(err)},timestamp:Date.now(),hypothesisId:'E'})}).catch(()=>{});
+                // #endregion
+            });
     }
 
     if (analysisSelect) {
@@ -220,6 +226,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 currentStructuredResume = data.structured_resume;
                 currentSuggestions = data.suggestions;
+                currentAnalysisId = data.analysis_id || currentAnalysisId;
+
+                // #region agent log
+                fetch('http://127.0.0.1:7382/ingest/c58ac123-1e8b-46ec-8db8-a73938c5fd2c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2f46e0'},body:JSON.stringify({sessionId:'2f46e0',location:'cv-enhancer.js:generate',message:'Suggestions received',data:{count:(data.suggestions||[]).length,resume_id:data.resume_id,analysis_id:data.analysis_id},timestamp:Date.now(),hypothesisId:'D'})}).catch(()=>{});
+                // #endregion
 
                 // Render baseline ATS score
                 if (data.ats_analysis && baselineScoreDisplay) {
@@ -233,8 +244,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 enhancementsContainer.scrollIntoView({ behavior: 'smooth' });
             })
             .catch(err => {
+                console.error('AI Enhancement Error:', err);
                 setBtnLoading(generateBtn, false, '✨ Generate AI Enhancements');
-                alert('Connection error while generating AI enhancements.');
+                alert('Error generating enhancements: ' + (err.message || 'Connection failed. Please check network/service status.'));
             });
         });
     }
@@ -245,7 +257,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!suggestions || suggestions.length === 0) {
             suggestionsList.innerHTML = `
                 <div class="alert alert-success rounded-3 p-3">
-                    🎉 Excellent work! Your resume wording is strong and no weak phrasing was detected.
+                    🎉 Excellent work! No wording changes are necessary based on the current resume evidence. You can proceed to generate your enhanced Jake's Resume PDF.
                 </div>
             `;
             return;
@@ -288,7 +300,7 @@ document.addEventListener('DOMContentLoaded', () => {
             card.innerHTML = `
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <span class="badge bg-secondary-subtle text-dark px-3 py-1 rounded-pill text-uppercase fw-semibold small">
-                        Section: ${s.section}
+                        Section: ${s.section} ${s.target_name ? `— ${escapeHtml(s.target_name)}` : ''}
                     </span>
                     ${statusBadge}
                 </div>
@@ -304,6 +316,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
 
                 <small class="text-muted d-block mb-1"><strong>Reason:</strong> ${escapeHtml(s.reason)}</small>
+                ${(() => {
+                    let evArr = [];
+                    if (Array.isArray(s.evidence)) {
+                        evArr = s.evidence;
+                    } else if (typeof s.evidence === 'string' && s.evidence.trim() !== '') {
+                        try {
+                            const p = JSON.parse(s.evidence);
+                            if (Array.isArray(p)) evArr = p;
+                            else evArr = [s.evidence];
+                        } catch (e) {
+                            evArr = [s.evidence];
+                        }
+                    }
+                    return evArr.length ? `<small class="text-muted d-block mb-1"><strong>Evidence Verified:</strong> ${escapeHtml(evArr.join(', '))}</small>` : '';
+                })()}
+                <small class="text-muted d-block mb-2"><strong>Evidence Status:</strong> ${s.evidence_status || 'SUPPORTED'}</small>
                 ${actionButtons}
             `;
 
@@ -315,25 +343,63 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderUnsupportedSkills(unsupported) {
         unsupportedContainer.innerHTML = '';
-        if (!unsupported || unsupported.length === 0) {
-            unsupportedContainer.innerHTML = '<p class="text-muted small">No unsupported missing skills detected.</p>';
+
+        if (!unsupported || typeof unsupported !== 'object') {
+            unsupportedContainer.innerHTML = '<p class="text-muted small">No missing JD requirements detected.</p>';
             return;
         }
 
-        unsupported.forEach(u => {
-            const badge = document.createElement('div');
-            badge.className = 'p-3 bg-light border rounded-3 mb-2 d-flex align-items-center justify-content-between';
-            badge.innerHTML = `
-                <div>
-                    <strong class="text-dark">Missing Skill: ${escapeHtml(u.skill)}</strong>
-                    <div class="small text-muted">${escapeHtml(u.recommendation)}</div>
-                </div>
-                <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 rounded-pill">
-                    Evidence: Not Found
-                </span>
+        const categoryTitles = {
+            target_role: { title: '🎯 Target Role Alignment', icon: '🎯' },
+            languages: { title: '💻 Programming Languages', icon: '💻' },
+            frameworks: { title: '⚡ Frameworks & Libraries', icon: '⚡' },
+            databases: { title: '🗄️ Databases & Storage', icon: '🗄️' },
+            cloud: { title: '☁️ Cloud Platforms', icon: '☁️' },
+            devops: { title: '🛠️ DevOps & Infrastructure', icon: '🛠️' },
+            architecture: { title: '🏛️ Architecture & System Concepts', icon: '🏛️' },
+            other_technical: { title: '🔧 Other Technical Requirements', icon: '🔧' }
+        };
+
+        let hasAnyGap = false;
+
+        Object.keys(categoryTitles).forEach(catKey => {
+            const items = unsupported[catKey] || [];
+            if (items.length === 0) return;
+
+            hasAnyGap = true;
+            const meta = categoryTitles[catKey];
+
+            const sectionBox = document.createElement('div');
+            sectionBox.className = 'mb-4';
+
+            let itemsHtml = '';
+            items.forEach(u => {
+                const label = u.title || u.skill || '';
+                const rec = u.recommendation || '';
+                itemsHtml += `
+                    <div class="p-3 bg-light border rounded-3 mb-2 d-flex align-items-center justify-content-between">
+                        <div>
+                            <strong class="text-dark">${escapeHtml(label)}</strong>
+                            <div class="small text-muted">${escapeHtml(rec)}</div>
+                        </div>
+                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 rounded-pill small">
+                            Not Found in Resume
+                        </span>
+                    </div>
+                `;
+            });
+
+            sectionBox.innerHTML = `
+                <h6 class="fw-bold text-secondary mb-2">${meta.title} (${items.length})</h6>
+                ${itemsHtml}
             `;
-            unsupportedContainer.appendChild(badge);
+
+            unsupportedContainer.appendChild(sectionBox);
         });
+
+        if (!hasAnyGap) {
+            unsupportedContainer.innerHTML = '<div class="alert alert-success rounded-3 small mb-0">🎉 Excellent! Your resume covers all technical requirements specified in the target job description.</div>';
+        }
     }
 
     function attachSuggestionEvents() {
@@ -355,7 +421,7 @@ document.addEventListener('DOMContentLoaded', () => {
             btn.addEventListener('click', () => {
                 const id = btn.dataset.id;
                 const sugDiv = document.getElementById(`sug-text-${id}`);
-                const currentText = sugDiv.textContent;
+                const currentText = sugDiv ? sugDiv.textContent : '';
 
                 const newText = prompt('Edit your enhanced wording:', currentText);
                 if (newText && newText.trim() !== '') {
@@ -364,6 +430,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
     }
+
 
     function sendSuggestionAction(suggestionId, action, editedText) {
         fetch('backend/cv/save_suggestion.php', {

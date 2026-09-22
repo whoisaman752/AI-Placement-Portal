@@ -4,11 +4,22 @@ from resume.skill_extractor import SkillExtractor
 class ResumeStructurer:
     """Parses raw text into a structured JSON resume model."""
 
+    SECTION_HEADERS = [
+        "PROFESSIONAL SUMMARY", "ACADEMIC BACKGROUND", "WORK EXPERIENCE",
+        "PERSONAL PROJECTS", "KEY PROJECTS", "TECHNICAL SKILLS",
+        "RELEVANT COURSEWORK", "SUMMARY", "OBJECTIVE", "PROFILE",
+        "EDUCATION", "EXPERIENCE", "EMPLOYMENT", "PROJECTS",
+        "SKILLS", "TECHNOLOGIES", "CERTIFICATIONS", "CERTIFICATES",
+        "ACHIEVEMENTS", "LEADERSHIP", "EXTRACURRICULAR", "VOLUNTEER",
+        "COURSEWORK"
+    ]
+
     @staticmethod
     def structure_resume(raw_text):
         if not raw_text:
             raw_text = ""
 
+        raw_text = ResumeStructurer._normalize_text(raw_text)
         personal = ResumeStructurer._extract_personal_info(raw_text)
         sections = ResumeStructurer._split_into_sections(raw_text)
 
@@ -34,15 +45,46 @@ class ResumeStructurer:
         }
 
     @staticmethod
+    def _normalize_text(text):
+        """Insert structural newlines for inline / flattened resume exports."""
+        text = text.replace("\r\n", "\n").replace("\r", "\n")
+        text = text.replace("&amp;", "&").replace("\u2013", "-").replace("\u2014", "-")
+        text = re.sub(r'=+\s*', '\n', text)
+        text = re.sub(r'(?<!\n)(•|\u2022)\s*', r'\n\1 ', text)
+
+        for header in ResumeStructurer.SECTION_HEADERS:
+            text = re.sub(
+                rf'(?<!\n)\b({re.escape(header)})\b',
+                r'\n\1\n',
+                text,
+                flags=re.IGNORECASE
+            )
+
+        # Split inline job headers: "Title | Company" or "Title at Company"
+        text = re.sub(
+            r'(?<!\n)((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{4}\s*[–\-]\s*(?:Present|\d{4}))',
+            r'\n\1',
+            text,
+            flags=re.IGNORECASE
+        )
+
+        text = re.sub(r'\n{3,}', '\n\n', text)
+        return text.strip()
+
+    @staticmethod
     def _extract_personal_info(text):
         lines = [line.strip() for line in text.splitlines() if line.strip()]
         name = lines[0] if lines else "Candidate"
         if re.search(r'resume|curriculum|cv|page|profile', name, re.IGNORECASE) and len(lines) > 1:
             name = lines[1]
 
-        # Name formatting sanity check
-        if len(name) > 60 or '@' in name or 'http' in name or re.search(r'\d', name):
-            name = "Candidate Name"
+        # Try to extract name from first line when contact details are inline
+        if len(name) > 60 or '@' in name or 'http' in name or '|' in name:
+            name_match = re.match(r'^([A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+){1,3})', lines[0] if lines else "")
+            if name_match:
+                name = name_match.group(1).strip()
+            elif re.search(r'\d', name):
+                name = "Candidate Name"
 
         # Email
         email_match = re.search(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b', text)
@@ -80,7 +122,7 @@ class ResumeStructurer:
 
     @staticmethod
     def _split_into_sections(text):
-        headers_pattern = r'\n\s*(?=(?:SUMMARY|OBJECTIVE|EDUCATION|EXPERIENCE|WORK EXPERIENCE|PROJECTS|KEY PROJECTS|TECHNICAL SKILLS|SKILLS|CERTIFICATIONS|LEADERSHIP|EXTRACURRICULAR)\b)'
+        headers_pattern = r'\n\s*(?=(?:SUMMARY|OBJECTIVE|PROFILE|EDUCATION|ACADEMIC BACKGROUND|EXPERIENCE|WORK EXPERIENCE|EMPLOYMENT|PROJECTS|KEY PROJECTS|PERSONAL PROJECTS|TECHNICAL SKILLS|SKILLS|TECHNOLOGIES|CERTIFICATIONS|LEADERSHIP|EXTRACURRICULAR|VOLUNTEER|COURSEWORK)\b)'
         splits = re.split(headers_pattern, text, flags=re.IGNORECASE)
 
         sections = {}
@@ -119,23 +161,48 @@ class ResumeStructurer:
 
         for block in blocks:
             lines = [l.strip() for l in block.splitlines() if l.strip()]
-            inst = lines[0] if lines else "University / College"
-            deg = lines[1] if len(lines) > 1 else "Bachelor of Technology"
+            if not lines:
+                continue
+
+            inst  = ""
+            deg   = ""
             dates = ""
-            gpa = ""
+            gpa   = ""
+            location = ""
 
             for l in lines:
-                if re.search(r'\b(20\d\d|19\d\d)\b', l):
-                    dates = l
-                if re.search(r'gpa|cgpa|score|%', l, re.IGNORECASE):
-                    gpa = l
+                # Date range / graduation detection
+                if re.search(r'\b(20\d\d|19\d\d|Graduated|Present)\b', l, re.IGNORECASE) and not dates:
+                    dates = l.strip()
+
+                # GPA / CGPA / Score
+                if re.search(r'\b(gpa|cgpa|score|grade)\b', l, re.IGNORECASE) or re.search(r'\d+\.\d+\s*/\s*\d+', l):
+                    gpa = l.strip()
+                    continue
+
+                # Degree line (contains Bachelor, Master, B.Tech, B.S., B.E., M.Tech, M.S., Ph.D., Diploma, etc.)
+                if not deg and re.search(r'\b(bachelor|master|b\.?tech|b\.?e\.?|m\.?tech|bsc|msc|phd|diploma|b\.?sc|m\.?sc|b\.?com|mba|b\.?s\.?|m\.?s\.?)\b', l, re.IGNORECASE):
+                    deg = l.strip()
+                    continue
+
+                # Institution line (contains University, College, Institute, School, Academy)
+                if not inst and re.search(r'\b(university|college|institute|school|academy)\b', l, re.IGNORECASE):
+                    inst = l.strip()
+                    continue
+
+                if not inst:
+                    inst = l.strip()
+
+            if not deg:
+                deg = inst if inst else "Bachelor of Technology"
+                inst = "University"
 
             entries.append({
                 "institution": inst,
-                "degree": deg,
-                "location": "",
-                "dates": dates,
-                "gpa": gpa
+                "degree":      deg,
+                "location":    location,
+                "dates":       dates,
+                "gpa":         gpa
             })
 
         return entries[:3]
@@ -156,33 +223,119 @@ class ResumeStructurer:
 
     @staticmethod
     def _parse_experience(text):
+        """Parse experience section into structured job entries."""
         if not text.strip():
             return []
+
         items = []
-        blocks = [b.strip() for b in re.split(r'\n(?=[A-Z0-9])', text) if b.strip()]
-        for block in blocks[:4]:
+        blocks = [b.strip() for b in re.split(r'\n{2,}', text) if b.strip()]
+        if not blocks or len(blocks) == 1:
+            blocks = ResumeStructurer._split_experience_blocks(text)
+
+        for block in blocks[:6]:
             lines = [l.strip() for l in block.splitlines() if l.strip()]
             if not lines:
                 continue
-            title_comp = lines[0]
-            bullets = []
-            dates = ""
-            for l in lines[1:]:
-                if re.search(r'\b(20\d\d|19\d\d)\b', l):
-                    dates = l
-                elif l.startswith(('•', '-', '*', '1.', '2.', '3.')) or len(l) > 20:
-                    clean_b = re.sub(r'^[•\-\*\d\.\s]+', '', l).strip()
+
+            company  = ""
+            title    = ""
+            dates    = ""
+            location = ""
+            bullets  = []
+
+            first_line = lines[0]
+            body_lines = lines[1:]
+
+            # Support "Title | Company", "Title at Company", "Company - Title", "Title - Company"
+            if '|' in first_line or ' at ' in first_line.lower() or ' - ' in first_line or ' – ' in first_line:
+                parts = re.split(r'\s*\|\s*|\s+at\s+|\s+[\-–]\s+', first_line, maxsplit=1, flags=re.IGNORECASE)
+                if len(parts) == 2:
+                    p1, p2 = parts[0].strip(), parts[1].strip()
+                    role_regex = r'(intern|engineer|developer|analyst|manager|lead|associate|consultant|scientist|designer|architect)'
+                    if re.search(role_regex, p1, re.IGNORECASE):
+                        title, company = p1, p2
+                    elif re.search(role_regex, p2, re.IGNORECASE):
+                        title, company = p2, p1
+                    else:
+                        title, company = p1, p2
+            else:
+                company = first_line
+
+            for l in body_lines:
+                # Date line detection
+                if re.search(r'\b(20\d\d|19\d\d|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b', l):
+                    if not dates:
+                        dates = l.strip()
+                    continue
+
+                # Bullet points
+                if l.startswith(('•', '-', '*', '–', '→', '◦')) or re.match(r'^\d+[.)\s]', l):
+                    clean_b = re.sub(r'^[•\-\*–→◦\d\.\)\s]+', '', l).strip()
+                    if clean_b:
+                        bullets.append(clean_b)
+                    continue
+
+                # Title detection if not set yet
+                if not title and len(l) < 80 and not l.startswith('http'):
+                    if re.search(r'(intern|engineer|developer|analyst|manager|lead|associate|consultant|scientist|designer|architect)', l, re.IGNORECASE):
+                        title = l.strip()
+                        continue
+
+                # Otherwise treat as bullet point if descriptive
+                if len(l) > 15:
+                    clean_b = re.sub(r'^[•\-\*–→◦\d\.\)\s]+', '', l).strip()
                     if clean_b:
                         bullets.append(clean_b)
 
+            if not title:
+                title = "Software Developer"
+            if not company:
+                company = "Company"
+
             items.append({
-                "company": title_comp,
-                "title": "Software Engineer Intern / Developer",
-                "location": "",
-                "dates": dates,
-                "bullets": bullets if bullets else [title_comp]
+                "company":  company,
+                "title":    title,
+                "location": location,
+                "dates":    dates,
+                "bullets":  bullets
             })
-        return items
+
+        return items[:6]
+
+    @staticmethod
+    def _split_experience_blocks(text):
+        """Split experience text into blocks where each block = one job entry."""
+        lines = text.splitlines()
+        blocks = []
+        current_block = []
+
+        for line in lines:
+            stripped = line.strip()
+            if not stripped:
+                if current_block:
+                    blocks.append('\n'.join(current_block))
+                    current_block = []
+                continue
+
+            # Detect a likely new job header
+            is_header = (
+                len(stripped) < 100
+                and not stripped.startswith(('•', '-', '*', '–', '→', '◦'))
+                and not re.match(r'^\d+[.)\s]', stripped)
+                and not re.search(r'\b(20\d\d|19\d\d|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b', stripped)
+                and not re.search(r'^(worked|built|developed|created|designed|implemented|managed|led)', stripped, re.IGNORECASE)
+            )
+
+            if is_header and current_block and len(current_block) > 1:
+                blocks.append('\n'.join(current_block))
+                current_block = [stripped]
+            else:
+                current_block.append(stripped)
+
+        if current_block:
+            blocks.append('\n'.join(current_block))
+
+        return [b for b in blocks if b.strip()]
 
     @staticmethod
     def _parse_projects(text):
@@ -197,18 +350,27 @@ class ResumeStructurer:
             lines = [l.strip() for l in block.splitlines() if l.strip()]
             if not lines:
                 continue
-            name = lines[0]
-            bullets = []
+
+            first_line = lines[0]
+            name = first_line
             tech = ""
             dates = ""
+            bullets = []
+
+            # Extract name vs tech if specified on title line "Project Name | Tech Stack"
+            if '|' in first_line or ' - ' in first_line or ' – ' in first_line:
+                parts = re.split(r'\s*\|\s*|\s+[\-–]\s+', first_line, maxsplit=1)
+                if len(parts) == 2:
+                    name, tech = parts[0].strip(), parts[1].strip()
 
             for l in lines[1:]:
-                if "tech" in l.lower() or "using" in l.lower() or "|" in l:
-                    tech = l
-                elif re.search(r'\b(20\d\d|19\d\d)\b', l):
+                # Only explicit tech headers
+                if re.match(r'^(tech|technologies|tech stack|tools|built with)[:\s]', l, re.IGNORECASE):
+                    tech = re.sub(r'^(tech|technologies|tech stack|tools|built with)[:\s]*', '', l, flags=re.IGNORECASE).strip()
+                elif re.search(r'\b(20\d\d|19\d\d)\b', l) and len(l) < 30 and not l.startswith(('•', '-', '*')):
                     dates = l
                 else:
-                    clean_b = re.sub(r'^[•\-\*\d\.\s]+', '', l).strip()
+                    clean_b = re.sub(r'^[•\-\*–→◦\d\.\)\s]+', '', l).strip()
                     if clean_b:
                         bullets.append(clean_b)
 
@@ -292,3 +454,4 @@ class ResumeStructurer:
             if clean_l and len(clean_l) > 3:
                 certs.append(clean_l)
         return certs[:5]
+

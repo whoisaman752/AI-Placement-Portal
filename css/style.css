@@ -893,3 +893,61 @@ a:hover {
         gap: 1.5rem;
     }
 }
+
+
+/* =========================================================
+   COLLEGECONNECT V2.0 NAVBAR DROPDOWNS
+========================================================= */
+
+.cc-navbar {
+    position: sticky;
+    top: 0;
+    z-index: 1100;
+}
+
+.cc-navbar .dropdown {
+    position: relative;
+}
+
+.cc-navbar .dropdown-menu {
+    position: absolute !important;
+    top: 100% !important;
+    z-index: 1200 !important;
+    min-width: 240px;
+    padding: 8px;
+    margin-top: 8px;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+    background: #ffffff;
+}
+
+.cc-navbar .dropdown-menu.dropdown-menu-end {
+    right: 0 !important;
+    left: auto !important;
+}
+
+.cc-navbar .dropdown-item {
+    padding: 10px 12px;
+    border-radius: 8px;
+    color: #1f2937;
+}
+
+.cc-navbar .dropdown-item:hover,
+.cc-navbar .dropdown-item:focus {
+    background: #f5f7fa;
+    color: #111827;
+}
+
+.cc-navbar .dropdown-item strong {
+    display: block;
+    font-weight: 600;
+}
+
+.cc-navbar .dropdown-item small {
+    font-size: 0.78rem;
+}
+
+.cc-navbar .dropdown-divider {
+    margin: 6px 4px;
+}

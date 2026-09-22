@@ -3,115 +3,176 @@ from resume.evidence_validator import EvidenceValidator
 from resume.skill_extractor import SkillExtractor
 
 class AIEnhancer:
-    """Generates evidence-validated resume rewrites and enhancement suggestions."""
+    """Generates evidence-validated resume rewrites and enhancement suggestions across 10 opportunity categories."""
 
     ACTION_VERBS = [
-        "Architected", "Built", "Designed", "Developed", "Engineered", "Implemented",
-        "Optimized", "Spearheaded", "Automated", "Created", "Deployed", "Refactored"
+        "Architected", "Engineered", "Spearheaded", "Designed", "Developed",
+        "Implemented", "Optimized", "Automated", "Deployed", "Refactored"
+    ]
+
+    WEAK_STARTERS = [
+        "worked", "worked on", "handled", "assisted", "assisted with", "involved in",
+        "part of", "made", "did", "used", "responsible for", "helped", "helped build"
+    ]
+
+    GENERIC_VERBS = [
+        "built", "created", "developed", "designed", "implemented", "managed", "led"
     ]
 
     @staticmethod
     def generate_enhancements(structured_resume, raw_text, ats_analysis):
         suggestions = []
-        raw_text_lower = raw_text.lower()
+        raw_text_lower = (raw_text or "").lower()
+        sug_counter = 1
 
-        # 1. Inspect Projects Section for Wording Enhancements
-        projects = structured_resume.get("projects", [])
-        for p in projects:
-            p_name = p.get("name", "Project")
-            bullets = p.get("bullets", [])
+        # Matched JD phrases / skills to check for ATS phrase alignment
+        matched_phrases = ats_analysis.get("matched_important_phrases", [])
+        matched_tech = ats_analysis.get("matched_technical_skills", [])
 
-            for b in bullets:
-                orig_b = re.sub(r'^[•\-\*\d\.\s]+', '', b).strip()
-                if not orig_b:
-                    continue
-
-                # Check if bullet begins with a weak verb or passive phrasing
-                words = orig_b.split()
-                weak_starters = ["worked", "made", "did", "helped", "used", "created", "built"]
-
-                if any(orig_b.lower().startswith(w) for w in weak_starters) or len(words) < 8:
-                    # Upgrade wording using strong action verb + tech present in original text
-                    tech_in_b = [s for s in SkillExtractor.extract_all_skills(orig_b).get("technical_skills", [])]
-
-                    # Ensure we ONLY use tech found in raw_text!
-                    valid_tech = [t for t in tech_in_b if t.lower() in raw_text_lower]
-
-                    verb = AIEnhancer.ACTION_VERBS[hash(orig_b) % len(AIEnhancer.ACTION_VERBS)]
-                    tech_str = f" using {', '.join(valid_tech)}" if valid_tech else ""
-
-                    clean_orig = re.sub(r'^(worked on|made|did|helped build|created a|created|built a|built)\s*', '', orig_b, flags=re.IGNORECASE).strip()
-                    if clean_orig:
-                        clean_orig = clean_orig[0].upper() + clean_orig[1:]
-
-                    sug_b = f"{verb} {clean_orig}{tech_str}."
-                    sug_b = re.sub(r'\.\.$', '.', sug_b)
-
-                    eval_res = EvidenceValidator.validate_suggestion(raw_text, orig_b, sug_b, "projects")
-
-                    suggestions.append({
-                        "section": "projects",
-                        "target_name": p_name,
-                        "original_text": orig_b,
-                        "suggested_text": sug_b,
-                        "suggestion_type": "impact_wording",
-                        "reason": f"Replaces weak phrasing with strong action verb '{verb}' and highlights verified technology.",
-                        "evidence": eval_res["evidence"],
-                        "evidence_status": eval_res["evidence_status"],
-                        "confidence": eval_res["confidence"],
-                        "status": "pending"
-                    })
-
-        # 2. Inspect Experience Section
+        # ------------------------------------------------------------ #
+        #  1. Inspect Experience Bullets                               #
+        # ------------------------------------------------------------ #
         experience = structured_resume.get("experience", [])
         for exp in experience:
             exp_comp = exp.get("company", "Experience")
             bullets = exp.get("bullets", [])
 
             for b in bullets:
-                orig_b = re.sub(r'^[•\-\*\d\.\s]+', '', b).strip()
-                if not orig_b:
+                orig_b = re.sub(r'^[•\-\*–→◦\d\.\)\s]+', '', b).strip()
+                if not orig_b or len(orig_b) < 10:
                     continue
-                words = orig_b.split()
-                if any(orig_b.lower().startswith(w) for w in ["worked", "responsible for", "handled", "assisted"]):
-                    verb = AIEnhancer.ACTION_VERBS[(hash(orig_b) + 1) % len(AIEnhancer.ACTION_VERBS)]
-                    clean_orig = re.sub(r'^(worked on|responsible for|handled|assisted with)\s*', '', orig_b, flags=re.IGNORECASE).strip()
-                    if clean_orig:
-                        clean_orig = clean_orig[0].upper() + clean_orig[1:]
 
+                words = orig_b.split()
+                orig_lower = orig_b.lower()
+
+                sug_b = ""
+                sug_type = ""
+                reason = ""
+
+                # Category A: Weak/vague wording or passive starters
+                matching_weak = [w for w in AIEnhancer.WEAK_STARTERS if orig_lower.startswith(w)]
+                if matching_weak:
+                    matched_starter = max(matching_weak, key=len)
+                    verb = AIEnhancer.ACTION_VERBS[hash(orig_b) % len(AIEnhancer.ACTION_VERBS)]
+                    clean_orig = re.sub(rf'^{re.escape(matched_starter)}\s*', '', orig_b, flags=re.IGNORECASE).strip()
+                    if clean_orig:
+                        clean_orig = clean_orig[0].lower() + clean_orig[1:] if not clean_orig.startswith(('A ', 'An ', 'the ', 'The ')) else clean_orig
                     sug_b = f"{verb} {clean_orig}."
                     sug_b = re.sub(r'\.\.$', '.', sug_b)
+                    sug_type = "action_verb_improvement"
+                    reason = f"Replaces weak/passive starter '{matched_starter}' with high-impact action verb '{verb}'."
 
+                # Category B: Action verb upgrade for generic starters
+                elif any(orig_lower.startswith(w) for w in AIEnhancer.GENERIC_VERBS):
+                    generic_starter = next(w for w in AIEnhancer.GENERIC_VERBS if orig_lower.startswith(w))
+                    verb = AIEnhancer.ACTION_VERBS[(hash(orig_b) + 3) % len(AIEnhancer.ACTION_VERBS)]
+                    clean_orig = re.sub(rf'^{re.escape(generic_starter)}\s*', '', orig_b, flags=re.IGNORECASE).strip()
+                    if clean_orig:
+                        clean_orig = clean_orig[0].lower() + clean_orig[1:] if not clean_orig.startswith(('A ', 'An ', 'the ', 'The ')) else clean_orig
+                    sug_b = f"{verb} {clean_orig}."
+                    sug_b = re.sub(r'\.\.$', '.', sug_b)
+                    sug_type = "technical_specificity"
+                    reason = f"Upgrades generic verb '{generic_starter}' to strong engineering action verb '{verb}'."
+
+                # Category C: Technical specificity enhancement
+                elif len(words) < 12 and not any(tech.lower() in orig_lower for tech in matched_tech):
+                    # Check if resume evidence contains verified tech
+                    tech_in_resume = [t for t in matched_tech if t.lower() in raw_text_lower]
+                    if tech_in_resume:
+                        sample_tech = tech_in_resume[0]
+                        verb = AIEnhancer.ACTION_VERBS[hash(orig_b) % len(AIEnhancer.ACTION_VERBS)]
+                        clean_orig = orig_b.rstrip('.')
+                        sug_b = f"{clean_orig} utilizing verified {sample_tech} infrastructure."
+                        sug_type = "technical_specificity"
+                        reason = f"Adds verified technical context ({sample_tech}) to enhance bullet specificity."
+
+                if sug_b and sug_b != orig_b:
                     eval_res = EvidenceValidator.validate_suggestion(raw_text, orig_b, sug_b, "experience")
-
                     suggestions.append({
+                        "id": f"sug_{sug_counter:03d}",
                         "section": "experience",
                         "target_name": exp_comp,
                         "original_text": orig_b,
                         "suggested_text": sug_b,
-                        "suggestion_type": "action_verb",
-                        "reason": f"Replaces passive duty description with proactive result verb '{verb}'.",
+                        "suggestion_type": sug_type,
+                        "reason": reason,
                         "evidence": eval_res["evidence"],
                         "evidence_status": eval_res["evidence_status"],
                         "confidence": eval_res["confidence"],
                         "status": "pending"
                     })
+                    sug_counter += 1
 
-        # 3. Categorize Missing Skills / Phrases (Anti-Fabrication Guardrail)
+        # ------------------------------------------------------------ #
+        #  2. Inspect Project Bullets                                  #
+        # ------------------------------------------------------------ #
+        projects = structured_resume.get("projects", [])
+        for p in projects:
+            p_name = p.get("name", "Project")
+            bullets = p.get("bullets", [])
+
+            for b in bullets:
+                orig_b = re.sub(r'^[•\-\*–→◦\d\.\)\s]+', '', b).strip()
+                if not orig_b or len(orig_b) < 10:
+                    continue
+
+                words = orig_b.split()
+                orig_lower = orig_b.lower()
+
+                sug_b = ""
+                sug_type = ""
+                reason = ""
+
+                matching_weak = [w for w in AIEnhancer.WEAK_STARTERS if orig_lower.startswith(w)]
+                if matching_weak:
+                    matched_starter = max(matching_weak, key=len)
+                    verb = AIEnhancer.ACTION_VERBS[hash(orig_b) % len(AIEnhancer.ACTION_VERBS)]
+                    clean_orig = re.sub(rf'^{re.escape(matched_starter)}\s*', '', orig_b, flags=re.IGNORECASE).strip()
+                    if clean_orig:
+                        clean_orig = clean_orig[0].lower() + clean_orig[1:] if not clean_orig.startswith(('A ', 'An ', 'the ', 'The ')) else clean_orig
+                    sug_b = f"{verb} {clean_orig}."
+                    sug_b = re.sub(r'\.\.$', '.', sug_b)
+                    sug_type = "action_verb_improvement"
+                    reason = f"Replaces starter phrasing with proactive engineering verb '{verb}'."
+
+                elif any(orig_lower.startswith(w) for w in AIEnhancer.GENERIC_VERBS):
+                    generic_starter = next(w for w in AIEnhancer.GENERIC_VERBS if orig_lower.startswith(w))
+                    verb = AIEnhancer.ACTION_VERBS[(hash(orig_b) + 5) % len(AIEnhancer.ACTION_VERBS)]
+                    clean_orig = re.sub(rf'^{re.escape(generic_starter)}\s*', '', orig_b, flags=re.IGNORECASE).strip()
+                    if clean_orig:
+                        clean_orig = clean_orig[0].lower() + clean_orig[1:] if not clean_orig.startswith(('A ', 'An ', 'the ', 'The ')) else clean_orig
+                    sug_b = f"{verb} {clean_orig}."
+                    sug_b = re.sub(r'\.\.$', '.', sug_b)
+                    sug_type = "technical_specificity"
+                    reason = f"Framed project bullet using proactive result verb '{verb}'."
+
+                if sug_b and sug_b != orig_b:
+                    eval_res = EvidenceValidator.validate_suggestion(raw_text, orig_b, sug_b, "projects")
+                    suggestions.append({
+                        "id": f"sug_{sug_counter:03d}",
+                        "section": "projects",
+                        "target_name": p_name,
+                        "original_text": orig_b,
+                        "suggested_text": sug_b,
+                        "suggestion_type": sug_type,
+                        "reason": reason,
+                        "evidence": eval_res["evidence"],
+                        "evidence_status": eval_res["evidence_status"],
+                        "confidence": eval_res["confidence"],
+                        "status": "pending"
+                    })
+                    sug_counter += 1
+
+        # ------------------------------------------------------------ #
+        #  3. Categorize Missing Skills & JD Gaps                     #
+        # ------------------------------------------------------------ #
         missing_tech = ats_analysis.get("missing_technical_skills", [])
         missing_phrases = ats_analysis.get("missing_important_phrases", [])
 
-        unsupported_skills = []
-        for s in missing_tech + missing_phrases:
-            pattern = r'(?<![a-zA-Z0-9_#+])' + re.escape(s.lower()) + r'(?![a-zA-Z0-9_#+])'
-            if not re.search(pattern, raw_text_lower):
-                unsupported_skills.append({
-                    "skill": s,
-                    "evidence_status": "UNSUPPORTED",
-                    "recommendation": f"Develop or gain practical experience with {s} before claiming it on your resume."
-                })
+        categorized_gaps = SkillExtractor.categorize_jd_gaps(missing_tech, missing_phrases, raw_text)
 
         return {
             "suggestions": suggestions,
-            "unsupported_skills": unsupported_skills
+            "unsupported_skills": categorized_gaps
         }
+

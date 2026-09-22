@@ -617,6 +617,12 @@ class SkillExtractor:
         resume_tech_displays = set(resume_tech.values())
         jd_tech_displays = set(jd_tech.values())
 
+        # Logical SQL coverage rule:
+        # If resume has any RDBMS/SQL database, candidate has SQL coverage
+        sql_databases = {'MySQL', 'PostgreSQL', 'SQLite', 'MariaDB', 'Oracle DB', 'SQL Server'}
+        if (resume_tech_displays & sql_databases) and ('SQL' in jd_tech_displays):
+            resume_tech_displays.add('SQL')
+
         matched_tech = sorted(jd_tech_displays & resume_tech_displays)
         missing_tech = sorted(jd_tech_displays - resume_tech_displays)
 
@@ -640,14 +646,18 @@ class SkillExtractor:
         matched_soft = sorted(jd_soft_displays & resume_soft_displays)
         missing_soft = sorted(jd_soft_displays - resume_soft_displays)
 
+        # Filter job roles out of missing technical skills
+        role_keywords = {'full stack developer', 'full stack engineer', 'software engineer', 'backend developer', 'frontend developer', 'data engineer', 'devops engineer'}
+        clean_missing_tech = [s for s in missing_tech if s.lower() not in role_keywords]
+
         # --- Legacy flat lists for backward compat ---
         all_matched = sorted(set(matched_tech) | set(matched_phrases))
-        all_missing = sorted(set(missing_tech))  # only technical for suggestions
+        all_missing = sorted(set(clean_missing_tech))
 
         return {
             # Five categories
             "matched_technical_skills": matched_tech,
-            "missing_technical_skills": missing_tech,
+            "missing_technical_skills": clean_missing_tech,
             "matched_important_phrases": matched_phrases,
             "missing_important_phrases": missing_phrases,
             "matched_soft_skills": matched_soft,
@@ -664,6 +674,60 @@ class SkillExtractor:
         }
 
     @classmethod
+    def categorize_jd_gaps(cls, missing_tech: list, missing_phrases: list, raw_text: str) -> dict:
+        """Categorizes missing items required by the JD into structured buckets for awareness."""
+        cls._ensure_init()
+        text_lower = (raw_text or "").lower()
+
+        lang_set = {'Python', 'JavaScript', 'TypeScript', 'Java', 'C++', 'C#', 'PHP', 'HTML', 'HTML5', 'CSS', 'CSS3', 'SQL', 'R', 'Go', 'Rust', 'Swift', 'Kotlin', 'Dart', 'Ruby'}
+        db_set = {'MySQL', 'PostgreSQL', 'MongoDB', 'SQLite', 'Redis', 'Elasticsearch', 'Cassandra', 'Oracle DB', 'SQL Server', 'DynamoDB', 'Firebase', 'Firestore', 'Supabase'}
+        fw_set = {'React', 'Angular', 'Vue.js', 'Next.js', 'Node.js', 'Express.js', 'Django', 'Flask', 'FastAPI', 'Spring Boot', 'Spring', 'Laravel', 'Redux', 'Bootstrap', 'Tailwind CSS', 'Svelte', 'Nuxt.js', 'ASP.NET', '.NET', 'Ruby on Rails'}
+        cloud_set = {'AWS', 'Azure', 'GCP', 'Vercel', 'Heroku', 'Netlify', 'Cloud Computing'}
+        devops_set = {'Docker', 'Kubernetes', 'Jenkins', 'GitHub Actions', 'GitLab CI', 'CI/CD', 'Nginx', 'Apache', 'Linux', 'Terraform', 'Ansible', 'Git', 'GitHub', 'Postman'}
+        arch_set = {'Microservices', 'Microservices Architecture', 'API Design', 'System Design', 'Design Patterns', 'SOLID Principles', 'OOP', 'Data Structures', 'Algorithms', 'Data Structures & Algorithms', 'RAG', 'Retrieval-Augmented Generation', 'Unit Testing'}
+        role_terms = {'full stack developer', 'full stack software engineer', 'software engineer', 'backend engineer', 'backend developer', 'frontend engineer', 'frontend developer', 'devops engineer', 'data engineer'}
+
+        categorized = {
+            "target_role": [],
+            "languages": [],
+            "frameworks": [],
+            "databases": [],
+            "cloud": [],
+            "devops": [],
+            "architecture": [],
+            "other_technical": []
+        }
+
+        all_gaps = list(dict.fromkeys(missing_tech + missing_phrases))
+
+        for item in all_gaps:
+            item_lower = item.lower()
+
+            # Check if job title/role
+            if any(rt in item_lower for rt in role_terms):
+                categorized["target_role"].append({
+                    "title": item,
+                    "type": "Target Role Alignment",
+                    "recommendation": f"Target role '{item}' requires stronger representation of core experience and stack."
+                })
+            elif item in lang_set:
+                categorized["languages"].append({"skill": item, "recommendation": f"Develop practical code samples in {item}."})
+            elif item in db_set:
+                categorized["databases"].append({"skill": item, "recommendation": f"Gain hands-on database experience with {item}."})
+            elif item in fw_set:
+                categorized["frameworks"].append({"skill": item, "recommendation": f"Build a practical project using {item}."})
+            elif item in cloud_set:
+                categorized["cloud"].append({"skill": item, "recommendation": f"Explore cloud deployment workflows using {item}."})
+            elif item in devops_set:
+                categorized["devops"].append({"skill": item, "recommendation": f"Practice CI/CD and containerization with {item}."})
+            elif item in arch_set:
+                categorized["architecture"].append({"skill": item, "recommendation": f"Apply {item} principles to project architecture."})
+            else:
+                categorized["other_technical"].append({"skill": item, "recommendation": f"Gain familiarity with {item}."})
+
+        return categorized
+
+    @classmethod
     def extract_all_skills(cls, text):
         cls._ensure_init()
         tech = sorted(set(cls.extract_technical_skills(text).values()))
@@ -672,4 +736,5 @@ class SkillExtractor:
             "technical_skills": tech,
             "soft_skills": soft
         }
+
 

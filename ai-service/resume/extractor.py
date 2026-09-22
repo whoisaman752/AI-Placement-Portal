@@ -101,7 +101,7 @@ class ResumeExtractor:
             except Exception:
                 pass  # Fall through to zipfile XML extraction
 
-        # Fallback DOCX zipfile XML parser
+        # Fallback DOCX zipfile XML parser (preserve paragraph breaks)
         try:
             if isinstance(file_source, (str, os.PathLike)):
                 z = zipfile.ZipFile(file_source)
@@ -111,15 +111,21 @@ class ResumeExtractor:
             xml_content = z.read('word/document.xml')
             tree = ET.fromstring(xml_content)
 
-            # Namespace for Word processing ML
-            namespaces = {'w': 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
-            texts = []
+            paragraphs = []
+            for para in tree.iter():
+                if not para.tag.endswith('}p'):
+                    continue
+                parts = []
+                for elem in para.iter():
+                    if elem.tag.endswith('}t') and elem.text:
+                        parts.append(elem.text)
+                    elif elem.tag.endswith('}tab') and elem.text:
+                        parts.append('\t')
+                line = ''.join(parts).strip()
+                if line:
+                    paragraphs.append(line)
 
-            for elem in tree.iter():
-                if elem.tag.endswith('}t') and elem.text:
-                    texts.append(elem.text)
-
-            text = " ".join(texts)
+            text = "\n".join(paragraphs)
         except Exception as e:
             raise ValueError(f"Failed to parse DOCX: {str(e)}")
 
@@ -142,5 +148,22 @@ class ResumeExtractor:
         if not text:
             return ""
         text = text.replace("\xa0", " ").replace("\r\n", "\n").replace("\r", "\n")
+        text = text.replace("&amp;", "&").replace("\u2022", "\n• ")
         text = re.sub(r'\n{3,}', '\n\n', text)
         return text.strip()
+
+    @staticmethod
+    def is_garbage_text(text):
+        """Detect low-quality extraction output (e.g. raw PDF binary fallback)."""
+        if not text or len(text.strip()) < 40:
+            return True
+        sample = text[:500].lower()
+        if sample.startswith("%pdf") or sample.startswith("pdf-"):
+            return True
+        readable = len(re.findall(r'[a-zA-Z]{2,}', text))
+        if readable < max(20, len(text) * 0.05):
+            return True
+        resume_markers = ("experience", "education", "skills", "project", "summary", "email", "phone")
+        if len(text) > 400 and not any(m in text.lower() for m in resume_markers):
+            return True
+        return False

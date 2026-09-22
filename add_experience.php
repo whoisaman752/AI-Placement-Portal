@@ -35,7 +35,17 @@ include "includes/header.php";
                 class="form-control" required>
 
             <label class="form-label" for="package">Package (LPA)</label>
-            <input type="number" step="0.01" id="package" name="package" placeholder="e.g. 12.5" class="form-control" required>
+            <input
+            type="number"
+            class="form-control" 
+            id="package" 
+            name="package"
+            min="0"
+            max="999.99"
+            step="0.1" 
+            placeholder="e.g. 12.5" 
+            required
+            >
 
             <label class="form-label" for="rounds">Interview rounds</label>
             <textarea id="rounds" name="rounds" class="form-control" placeholder="Aptitude, Technical, HR (comma-separated)" required></textarea>

@@ -1,8 +1,11 @@
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 header('Content-Type: application/json');
 
-require_once '../config.php';
+require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/cv_helpers.php';
 
 if (!isset($_SESSION['user_id'])) {
     echo json_encode(['success' => false, 'message' => 'Unauthorized']);
@@ -24,7 +27,7 @@ if ($resume_id <= 0) {
 }
 
 // Check resume ownership & get extracted_text
-$stmt = $conn->prepare("SELECT id, file_name, extracted_text FROM resumes WHERE id = ? AND user_id = ?");
+$stmt = $conn->prepare("SELECT id, file_name, file_path, extracted_text FROM resumes WHERE id = ? AND user_id = ?");
 $stmt->bind_param("ii", $resume_id, $user_id);
 $stmt->execute();
 $res = $stmt->get_result();
@@ -39,6 +42,18 @@ $resume = $res->fetch_assoc();
 $stmt->close();
 
 $raw_text = trim($resume['extracted_text'] ?? '');
+
+if (cv_enhancer_is_garbage_text($raw_text)) {
+    $abs_path = __DIR__ . '/../../' . ltrim($resume['file_path'], '/\\');
+    $reextracted = cv_enhancer_reextract_text($abs_path, $resume['file_name']);
+    if (!empty($reextracted)) {
+        $raw_text = $reextracted;
+        $upd = $conn->prepare("UPDATE resumes SET extracted_text = ? WHERE id = ? AND user_id = ?");
+        $upd->bind_param("sii", $raw_text, $resume_id, $user_id);
+        $upd->execute();
+        $upd->close();
+    }
+}
 
 // Fetch JD text if missing
 if (empty($jd_text) && $analysis_id > 0) {
@@ -59,8 +74,8 @@ if (empty($jd_text)) {
 }
 
 // Get structured resume from Python if not supplied
-if (!$structured_resume) {
-    $ch = curl_init('http://127.0.0.1:5000/structure-resume');
+if (!$structured_resume || (empty($structured_resume['experience']) && empty($structured_resume['projects']))) {
+    $ch = curl_init(cv_enhancer_ai_service_url('/structure-resume'));
     curl_setopt($ch, CURLOPT_POST, true);
     curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode(['resume_text' => $raw_text]));
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -73,8 +88,8 @@ if (!$structured_resume) {
 }
 
 // Fetch accepted / edited suggestions from DB
-$sug_stmt = $conn->prepare("SELECT section, original_text, suggested_text, status FROM resume_suggestions WHERE user_id = ? AND status IN ('accepted', 'edited') AND (analysis_id = ? OR analysis_id IS NULL)");
-$sug_stmt->bind_param("ii", $user_id, $analysis_id);
+$sug_stmt = $conn->prepare("SELECT section, original_text, suggested_text, status FROM resume_suggestions WHERE user_id = ? AND status IN ('accepted', 'edited') AND (analysis_id = ? OR (? = 0 AND analysis_id IS NULL))");
+$sug_stmt->bind_param("iii", $user_id, $analysis_id, $analysis_id);
 $sug_stmt->execute();
 $sug_res = $sug_stmt->get_result();
 
@@ -114,7 +129,7 @@ $abs_pdf_path = $uploads_dir . $rand_name;
 $rel_pdf_path = 'uploads/enhanced_cvs/' . $rand_name;
 
 // 1. Call Python Service to Compile PDF
-$ch = curl_init('http://127.0.0.1:5000/compile-cv');
+$ch = curl_init(cv_enhancer_ai_service_url('/compile-cv'));
 $payload = json_encode([
     'structured_resume' => $structured_resume,
     'output_path' => $abs_pdf_path
@@ -144,7 +159,7 @@ $latex_content = $comp_res['tex_content'] ?? '';
 $before_ats_score = 0.0;
 $before_ats_json = [];
 if ($analysis_id > 0) {
-    $stmt = $conn->prepare("SELECT ats_score, skill_match_score, keyword_match_score, jd_similarity_score, structure_score FROM ats_analysis WHERE id = ? AND user_id = ?");
+    $stmt = $conn->prepare("SELECT ats_score, skill_match_score, keyword_match_score, jd_similarity_score, structure_score, COALESCE(experience_score, 0.00) as experience_score FROM ats_analysis WHERE id = ? AND user_id = ?");
     $stmt->bind_param("ii", $analysis_id, $user_id);
     $stmt->execute();
     $b_res = $stmt->get_result();
@@ -156,7 +171,7 @@ if ($analysis_id > 0) {
 }
 
 // 3. Call Python Service to Re-analyze Enhanced PDF using EXACT Phase 3 ATS Analyzer
-$ch = curl_init('http://127.0.0.1:5000/reanalyze-cv');
+$ch = curl_init(cv_enhancer_ai_service_url('/reanalyze-cv'));
 $re_payload = json_encode([
     'pdf_path' => $abs_pdf_path,
     'jd_text'  => $jd_text

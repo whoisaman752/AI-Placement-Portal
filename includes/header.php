@@ -30,6 +30,7 @@ $bodyClass = $bodyClass ?? '';
 
     <!-- Custom CSS -->
     <link rel="stylesheet" href="css/style.css?v=5">
+    <?php if (isset($extraCss)) { echo '<link rel="stylesheet" href="' . htmlspecialchars($extraCss) . '">'; } ?>
 </head>
 
 <body class="<?php echo htmlspecialchars($bodyClass); ?>">

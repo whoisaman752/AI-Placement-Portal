@@ -15,12 +15,17 @@ class EvidenceValidator:
         # Extract entities / terms from suggested text
         sug_skills = SkillExtractor.extract_all_skills(suggested_text).get("technical_skills", [])
 
+        # Extract skills from original resume text using normalized SkillExtractor
+        orig_skills = set(SkillExtractor.extract_all_skills(original_resume_text).get("technical_skills", []))
+
         # Check if suggested text contains new technical skills not in original resume
         unsupported_skills = []
         for skill in sug_skills:
-            pattern = r'(?<![a-zA-Z0-9_#+])' + re.escape(skill.lower()) + r'(?![a-zA-Z0-9_#+])'
-            if not re.search(pattern, orig_lower):
-                unsupported_skills.append(skill)
+            if skill not in orig_skills:
+                pattern = r'(?<![a-zA-Z0-9_#+])' + re.escape(skill.lower()) + r'(?![a-zA-Z0-9_#+])'
+                if not re.search(pattern, orig_lower):
+                    unsupported_skills.append(skill)
+
 
         # Check for fabricated metrics / numbers ($X, X%, X+ users, 50,000+ users)
         metric_pattern = r'\b(\d[\d,]*%\b|\$\d[\d,]*|\d[\d,]*\+?\s*(?:users|clients|requests|servers|percent|x|active users))\b'

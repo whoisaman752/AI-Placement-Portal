@@ -176,6 +176,13 @@ class PDFCompiler:
                     story.append(Paragraph(f"<i>{deg}{gpa}</i>", body_style))
                     story.append(Spacer(1, 4))
 
+            # 2b. Relevant Coursework
+            coursework = structured_resume.get("coursework", [])
+            if coursework:
+                add_section("Relevant Coursework")
+                story.append(Paragraph(", ".join(coursework), body_style))
+                story.append(Spacer(1, 6))
+
             # 3. Experience
             experience = structured_resume.get("experience", [])
             if experience:

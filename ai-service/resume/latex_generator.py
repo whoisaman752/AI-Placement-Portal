@@ -158,6 +158,20 @@ r"""
 """
             )
 
+        # 2b. Relevant Coursework (inline, after Education)
+        coursework = structured_resume.get("coursework", [])
+        if coursework:
+            cw_str = esc(", ".join(coursework))
+            latex_parts.append(
+r"""
+%-----------COURSEWORK-----------
+\section{Relevant Coursework}
+ \begin{itemize}[leftmargin=0.15in, label={}]
+    \small{\item{""" + cw_str + r"""}}
+ \end{itemize}
+"""
+            )
+
         # 3. Experience
         experience = structured_resume.get("experience", [])
         if experience:

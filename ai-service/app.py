@@ -151,10 +151,36 @@ class AIServiceRequestHandler(BaseHTTPRequestHandler):
         structured = ResumeStructurer.structure_resume(raw_text)
         self._send_json_response(200, {"status": "success", "structured_resume": structured})
 
+    def _debug_log(self, location, message, data=None, hypothesis_id='A'):
+        # #region agent log
+        try:
+            import time
+            log_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'debug-2f46e0.log')
+            entry = {
+                'sessionId': '2f46e0',
+                'runId': 'pre-fix',
+                'hypothesisId': hypothesis_id,
+                'location': location,
+                'message': message,
+                'data': data or {},
+                'timestamp': int(time.time() * 1000)
+            }
+            with open(log_path, 'a', encoding='utf-8') as f:
+                f.write(json.dumps(entry) + '\n')
+        except Exception:
+            pass
+        # #endregion
+
     def _handle_generate_suggestions(self, body_bytes):
         data = json.loads(body_bytes.decode('utf-8')) if body_bytes else {}
         raw_text = data.get('resume_text', '')
         jd_text = data.get('jd_text', '')
+
+        self._debug_log('app.py:generate_suggestions', 'Route entered', {
+            'payload_keys': list(data.keys()),
+            'resume_len': len(raw_text or ''),
+            'jd_len': len(jd_text or '')
+        }, 'A')
 
         if not raw_text or not jd_text:
             self._send_json_response(400, {"error": "resume_text and jd_text are required"})
@@ -163,6 +189,13 @@ class AIServiceRequestHandler(BaseHTTPRequestHandler):
         structured = ResumeStructurer.structure_resume(raw_text)
         ats_analysis = ATSScorer.evaluate(raw_text, jd_text)
         enhancements = AIEnhancer.generate_enhancements(structured, raw_text, ats_analysis)
+
+        self._debug_log('app.py:generate_suggestions', 'Generation complete', {
+            'suggestions': len(enhancements.get('suggestions', [])),
+            'unsupported': len(enhancements.get('unsupported_skills', [])),
+            'experience_items': len(structured.get('experience', [])),
+            'project_items': len(structured.get('projects', []))
+        }, 'B')
 
         self._send_json_response(200, {
             "status": "success",
