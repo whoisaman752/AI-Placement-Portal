@@ -3,6 +3,7 @@ session_start();
 header('Content-Type: application/json');
 
 require_once '../config.php';
+require_once __DIR__ . '/../cv/cv_helpers.php';
 
 // 1. Enforce Authentication
 if (!isset($_SESSION['user_id'])) {
@@ -87,6 +88,7 @@ if (!move_uploaded_file($tmp_path, $target_path)) {
 $extracted_text = '';
 
 // Call Python Service at http://127.0.0.1:5000/extract
+cv_enhancer_ensure_ai_service_running();
 $ch = curl_init('http://127.0.0.1:5000/extract');
 $cfile = new CURLFile($target_path, $mime_type, $original_name);
 $data = ['file' => $cfile];
@@ -147,23 +149,10 @@ if (empty($extracted_text)) {
 }
 
 // Retry extraction via Python when fallback output is low quality
-if (!empty($target_path) && (empty($extracted_text) || preg_match('/^(PDF-|%%PDF)/i', substr($extracted_text, 0, 20)))) {
-    $ch = curl_init('http://127.0.0.1:5000/extract');
-    curl_setopt_array($ch, [
-        CURLOPT_POST => true,
-        CURLOPT_POSTFIELDS => json_encode(['file_path' => str_replace('\\', '/', $target_path)]),
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
-        CURLOPT_TIMEOUT => 20,
-    ]);
-    $retry_response = curl_exec($ch);
-    $retry_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-    if ($retry_code === 200 && $retry_response) {
-        $retry_data = json_decode($retry_response, true);
-        if (!empty($retry_data['extracted_text'])) {
-            $extracted_text = $retry_data['extracted_text'];
-        }
+if (!empty($target_path) && (empty($extracted_text) || cv_enhancer_is_garbage_text($extracted_text))) {
+    $reextracted = cv_enhancer_reextract_text($target_path, $original_name);
+    if (!empty($reextracted)) {
+        $extracted_text = $reextracted;
     }
 }
 

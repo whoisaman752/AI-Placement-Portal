@@ -17,6 +17,39 @@ from resume.latex_generator import JakeLatexGenerator
 from resume.pdf_compiler import PDFCompiler
 
 PORT = 5000
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+def resolve_path(p):
+    """
+    Translates paths passed by Docker container ('/var/www/html/...')
+    or host paths to the actual filesystem path on this machine.
+    """
+    if not p:
+        return p
+    p_str = str(p).strip()
+    p_norm = p_str.replace('\\', '/')
+
+    # 1. Translate Docker container path '/var/www/html/' -> project root
+    docker_prefix = '/var/www/html/'
+    if p_norm.startswith(docker_prefix):
+        rel = p_norm[len(docker_prefix):]
+        return os.path.normpath(os.path.join(BASE_DIR, rel))
+
+    # 2. Check if already exists as-is
+    if os.path.exists(p_str):
+        return os.path.normpath(p_str)
+
+    # 3. Translate any path containing placement-portal/
+    portal_token = 'placement-portal/'
+    if portal_token in p_norm:
+        rel = p_norm.split(portal_token, 1)[1]
+        return os.path.normpath(os.path.join(BASE_DIR, rel))
+
+    # 4. If relative path, join with BASE_DIR
+    if not os.path.isabs(p_str):
+        return os.path.normpath(os.path.join(BASE_DIR, p_str))
+
+    return os.path.normpath(p_str)
 
 class AIServiceRequestHandler(BaseHTTPRequestHandler):
     """HTTP Request Handler for CollegeConnect Python AI Engine (Phase 3 & Phase 4)."""
@@ -82,7 +115,7 @@ class AIServiceRequestHandler(BaseHTTPRequestHandler):
         else:
             try:
                 data = json.loads(body_bytes.decode('utf-8')) if body_bytes else {}
-                file_path = data.get('file_path')
+                file_path = resolve_path(data.get('file_path'))
                 if file_path and os.path.exists(file_path):
                     filename = os.path.basename(file_path)
                     extracted_text = ResumeExtractor.extract(file_path, filename)
@@ -119,7 +152,7 @@ class AIServiceRequestHandler(BaseHTTPRequestHandler):
                 jd_text = data.get('jd_text', '')
                 jd_title = data.get('title', 'Target Role')
 
-                file_path = data.get('file_path')
+                file_path = resolve_path(data.get('file_path'))
                 if not resume_text and file_path and os.path.exists(file_path):
                     filename = os.path.basename(file_path)
                     resume_text = ResumeExtractor.extract(file_path, filename)
@@ -144,6 +177,11 @@ class AIServiceRequestHandler(BaseHTTPRequestHandler):
     def _handle_structure_resume(self, body_bytes):
         data = json.loads(body_bytes.decode('utf-8')) if body_bytes else {}
         raw_text = data.get('resume_text', '')
+        if not raw_text and data.get('file_path'):
+            fp = resolve_path(data.get('file_path'))
+            if fp and os.path.exists(fp):
+                raw_text = ResumeExtractor.extract(fp, os.path.basename(fp))
+
         if not raw_text:
             self._send_json_response(400, {"error": "resume_text is required"})
             return
@@ -208,18 +246,22 @@ class AIServiceRequestHandler(BaseHTTPRequestHandler):
     def _handle_compile_cv(self, body_bytes):
         data = json.loads(body_bytes.decode('utf-8')) if body_bytes else {}
         structured_resume = data.get('structured_resume')
-        output_path = data.get('output_path')
+        output_path = resolve_path(data.get('output_path'))
 
         if not structured_resume or not output_path:
             self._send_json_response(400, {"error": "structured_resume and output_path are required"})
             return
+
+        out_dir = os.path.dirname(output_path)
+        if out_dir and not os.path.exists(out_dir):
+            os.makedirs(out_dir, exist_ok=True)
 
         res = PDFCompiler.compile_pdf(structured_resume, output_path)
         self._send_json_response(200, res)
 
     def _handle_reanalyze_cv(self, body_bytes):
         data = json.loads(body_bytes.decode('utf-8')) if body_bytes else {}
-        pdf_path = data.get('pdf_path')
+        pdf_path = resolve_path(data.get('pdf_path'))
         jd_text = data.get('jd_text')
 
         if not pdf_path or not os.path.exists(pdf_path) or not jd_text:

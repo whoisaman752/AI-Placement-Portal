@@ -14,7 +14,7 @@ $id = (int)$_GET['id'];
 
 $sql = "SELECT e.*, u.name AS student_name
         FROM experiences e
-        JOIN users u ON e.user_id = u.id
+        LEFT JOIN users u ON e.user_id = u.id
         WHERE e.id = $id";
 
 $result = $conn->query($sql);
@@ -31,6 +31,9 @@ if (!$result || $result->num_rows == 0) {
 $row = $result->fetch_assoc();
 $yearLabel = !empty($row['placement_year']) ? htmlspecialchars($row['placement_year']) : 'Year not added';
 
+$isCommunity = empty($row['user_id']) && (($row['submission_source'] ?? '') === 'google_forms');
+$authorName = $isCommunity ? 'Shared by a placed student' : (!empty($row['student_name']) ? $row['student_name'] : 'Shared by a placed student');
+
 $pageTitle = $row['company'] . ' Experience — CollegeConnect';
 $activePage = 'experiences';
 include "includes/header.php";
@@ -42,10 +45,14 @@ include "includes/header.php";
         / <a href="company.php?name=<?php echo urlencode($row['company']); ?>"><?php echo htmlspecialchars($row['company']); ?></a>
     </div>
     <h1><?php echo htmlspecialchars($row['company']); ?> — <?php echo htmlspecialchars($row['role']); ?></h1>
-    <p class="text-muted mb-0">
-        <?php echo htmlspecialchars($row['student_name']); ?> · Placed in <?php echo $yearLabel; ?>
+    <p class="text-muted mb-0 d-flex align-items-center flex-wrap gap-2">
+        <span><?php echo htmlspecialchars($authorName); ?></span>
+        <?php if ($isCommunity) { ?>
+            <span class="badge bg-light text-secondary border" style="font-size: 0.75rem; font-weight: 500;">Community submission</span>
+        <?php } ?>
+        <span>· Placed in <?php echo $yearLabel; ?></span>
         <?php if (!empty($row['package'])) { ?>
-            · <?php echo htmlspecialchars($row['package']); ?> LPA
+            <span>· <?php echo htmlspecialchars($row['package']); ?> LPA</span>
         <?php } ?>
     </p>
 </div>

@@ -181,7 +181,7 @@ $page_title       = htmlspecialchars($test['title'], ENT_QUOTES, 'UTF-8') . ' �
      TEST TOPBAR — Brand | Test title | Live timer
 ══════════════════════════════════════════════════════════════════════ -->
 <header class="test-topbar" id="test-topbar">
-    <a class="test-topbar-brand" href="../mock-tests.php" title="Back to Mock Tests">
+    <a class="test-topbar-brand" id="test-topbar-brand" href="../mock-tests.php" title="Back to Mock Tests">
         🎓 <span>CollegeConnect</span>
     </a>
 
@@ -191,6 +191,10 @@ $page_title       = htmlspecialchars($test['title'], ENT_QUOTES, 'UTF-8') . ' �
     </div>
 
     <div class="test-topbar-right">
+        <div class="screen-share-indicator" id="screen-share-indicator" style="display:none;" title="Screen sharing is active">
+            <span class="rc-live-dot rc-live-dot-screen"></span>
+            <span class="screen-share-indicator-text">Screen Shared</span>
+        </div>
         <div class="timer-widget" id="timer-widget">
             <svg class="timer-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                  stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -203,9 +207,223 @@ $page_title       = htmlspecialchars($test['title'], ENT_QUOTES, 'UTF-8') . ' �
 </header>
 
 <!-- ═══════════════════════════════════════════════════════════════════
-     LOADING OVERLAY
+     PROCTORING READINESS OVERLAY  (Stage 6.3)
+     Shown before questions load. Hidden once candidate passes readiness.
 ══════════════════════════════════════════════════════════════════════ -->
-<div id="test-loading-overlay">
+<div id="rc-overlay" class="rc-overlay" role="dialog" aria-modal="true"
+     aria-labelledby="rc-heading">
+    <div class="rc-card">
+
+        <!-- Header -->
+        <div class="rc-header">
+            <span class="rc-shield-icon" aria-hidden="true">🛡️</span>
+            <h2 class="rc-heading" id="rc-heading">Proctoring Readiness Check</h2>
+            <p class="rc-subheading">
+                Before your assessment begins, we need to verify your browser environment.
+            </p>
+        </div>
+
+        <!-- Checks table -->
+        <div class="rc-checks" role="table" aria-label="Readiness checks">
+
+            <!-- Check A: JavaScript -->
+            <div class="rc-row" id="rc-row-js" role="row">
+                <div class="rc-row-label" role="cell">
+                    <span class="rc-row-icon" aria-hidden="true">⚙️</span>
+                    Proctoring Engine
+                </div>
+                <div class="rc-row-status" role="cell">
+                    <span class="rc-badge rc-checking" id="rc-badge-js"
+                          aria-label="Checking">◌ Checking…</span>
+                </div>
+            </div>
+            <div class="rc-detail" id="rc-detail-js" aria-live="polite"></div>
+
+            <!-- Check B: Visibility -->
+            <div class="rc-row" id="rc-row-visibility" role="row">
+                <div class="rc-row-label" role="cell">
+                    <span class="rc-row-icon" aria-hidden="true">👁️</span>
+                    Page Visibility
+                </div>
+                <div class="rc-row-status" role="cell">
+                    <span class="rc-badge rc-checking" id="rc-badge-visibility"
+                          aria-label="Checking">◌ Checking…</span>
+                </div>
+            </div>
+            <div class="rc-detail" id="rc-detail-visibility" aria-live="polite"></div>
+
+            <!-- Check C: Fullscreen API -->
+            <div class="rc-row" id="rc-row-fs_api" role="row">
+                <div class="rc-row-label" role="cell">
+                    <span class="rc-row-icon" aria-hidden="true">🖥️</span>
+                    Fullscreen Support
+                    <span class="rc-required-tag">Required</span>
+                </div>
+                <div class="rc-row-status" role="cell">
+                    <span class="rc-badge rc-checking" id="rc-badge-fs_api"
+                          aria-label="Checking">◌ Checking…</span>
+                </div>
+            </div>
+            <div class="rc-detail" id="rc-detail-fs_api" aria-live="polite"></div>
+
+            <!-- Check D: Fullscreen Entry -->
+            <div class="rc-row" id="rc-row-fs_entry" role="row">
+                <div class="rc-row-label" role="cell">
+                    <span class="rc-row-icon" aria-hidden="true">⛶</span>
+                    Fullscreen Active
+                    <span class="rc-required-tag">Required</span>
+                </div>
+                <div class="rc-row-status" role="cell">
+                    <span class="rc-badge rc-checking" id="rc-badge-fs_entry"
+                          aria-label="Waiting for user action">◌ Checking…</span>
+                </div>
+            </div>
+            <div class="rc-detail" id="rc-detail-fs_entry" aria-live="polite"></div>
+
+            <!-- Check E: Secure Context (Stage 6.6.2: promoted to Required) -->
+            <div class="rc-row" id="rc-row-secure" role="row">
+                <div class="rc-row-label" role="cell">
+                    <span class="rc-row-icon" aria-hidden="true">🔒</span>
+                    Secure Context
+                    <span class="rc-required-tag">Required</span>
+                </div>
+                <div class="rc-row-status" role="cell">
+                    <span class="rc-badge rc-checking" id="rc-badge-secure"
+                          aria-label="Checking">◌ Checking…</span>
+                </div>
+            </div>
+            <div class="rc-detail" id="rc-detail-secure" aria-live="polite"></div>
+
+            <!-- Check F: Browser Capability -->
+            <div class="rc-row" id="rc-row-browser" role="row">
+                <div class="rc-row-label" role="cell">
+                    <span class="rc-row-icon" aria-hidden="true">🌐</span>
+                    Browser Compatibility
+                </div>
+                <div class="rc-row-status" role="cell">
+                    <span class="rc-badge rc-checking" id="rc-badge-browser"
+                          aria-label="Checking">◌ Checking…</span>
+                </div>
+            </div>
+            <div class="rc-detail" id="rc-detail-browser" aria-live="polite"></div>
+
+            <!-- Check G: Webcam Verification (Stage 6.6.1) -->
+            <div class="rc-row" id="rc-row-webcam" role="row">
+                <div class="rc-row-label" role="cell">
+                    <span class="rc-row-icon" aria-hidden="true">📷</span>
+                    Webcam Verification
+                    <span class="rc-optional-tag">Optional</span>
+                </div>
+                <div class="rc-row-status" role="cell">
+                    <span class="rc-badge rc-skipped" id="rc-badge-webcam"
+                          aria-label="Not Enabled">○ Not Enabled</span>
+                </div>
+            </div>
+            <div class="rc-detail" id="rc-detail-webcam" aria-live="polite"></div>
+
+            <!-- Check H: Screen Sharing (Stage 6.6.4) -->
+            <div class="rc-row" id="rc-row-screen" role="row">
+                <div class="rc-row-label" role="cell">
+                    <span class="rc-row-icon" aria-hidden="true">🖥️</span>
+                    Screen Sharing
+                    <span class="rc-optional-tag">Optional</span>
+                </div>
+                <div class="rc-row-status" role="cell">
+                    <span class="rc-badge rc-skipped" id="rc-badge-screen"
+                          aria-label="Not Enabled">○ Not Enabled</span>
+                </div>
+            </div>
+            <div class="rc-detail" id="rc-detail-screen" aria-live="polite"></div>
+
+        </div><!-- /rc-checks -->
+
+        <!-- Webcam Consent & Live Preview (Stage 6.6.1) -->
+        <div class="rc-camera-action" id="rc-camera-action">
+            <div class="rc-camera-header">
+                <p class="rc-camera-instruction" id="rc-camera-instruction">
+                    Webcam verification helps verify test integrity. Camera feed is monitored locally on your device only; no audio or screenshots are recorded.
+                </p>
+                <div class="rc-camera-controls">
+                    <button class="rc-btn-camera rc-btn-camera-enable" id="rc-btn-camera-enable" type="button">
+                        <span aria-hidden="true">📷</span> Enable Camera
+                    </button>
+                    <button class="rc-btn-camera rc-btn-camera-retry" id="rc-btn-camera-retry" type="button" style="display:none;">
+                        <span aria-hidden="true">🔄</span> Retry Camera
+                    </button>
+                    <button class="rc-btn-camera rc-btn-camera-stop" id="rc-btn-camera-stop" type="button" style="display:none;">
+                        <span aria-hidden="true">⏹</span> Stop Camera
+                    </button>
+                </div>
+            </div>
+            <!-- Live Preview Container -->
+            <div class="rc-camera-preview-wrap" id="rc-camera-preview-wrap" style="display:none;">
+                <video id="rc-camera-video" class="rc-camera-video" autoplay muted playsinline></video>
+                <div class="rc-camera-live-badge">
+                    <span class="rc-live-dot"></span> LIVE CAMERA
+                </div>
+            </div>
+        </div>
+
+        <!-- Screen Sharing Consent & Status (Stage 6.6.4) -->
+        <div class="rc-screen-action" id="rc-screen-action">
+            <div class="rc-screen-header">
+                <p class="rc-screen-instruction" id="rc-screen-instruction">
+                    Screen sharing helps verify your workspace. Choose "Entire Screen" when prompted. No screenshots or recordings are uploaded.
+                </p>
+                <div class="rc-screen-controls">
+                    <button class="rc-btn-screen rc-btn-screen-enable" id="rc-btn-screen-enable" type="button">
+                        <span aria-hidden="true">🖥️</span> Share Screen
+                    </button>
+                    <button class="rc-btn-screen rc-btn-screen-retry" id="rc-btn-screen-retry" type="button" style="display:none;">
+                        <span aria-hidden="true">🔄</span> Retry Screen Share
+                    </button>
+                    <button class="rc-btn-screen rc-btn-screen-stop" id="rc-btn-screen-stop" type="button" style="display:none;">
+                        <span aria-hidden="true">⏹</span> Stop Sharing
+                    </button>
+                </div>
+            </div>
+            <!-- Active Status Display -->
+            <div class="rc-screen-status-wrap" id="rc-screen-status-wrap" style="display:none;">
+                <div class="rc-screen-live-badge">
+                    <span class="rc-live-dot rc-live-dot-screen"></span> SCREEN SHARING ACTIVE
+                </div>
+                <span class="rc-screen-surface-label" id="rc-screen-surface-label">Entire Screen</span>
+            </div>
+        </div>
+
+        <!-- Fullscreen action -->
+        <div class="rc-fs-action" id="rc-fs-action">
+            <p class="rc-fs-instruction">
+                Fullscreen mode is required for a proctored assessment.
+                Click the button below to enable it.
+            </p>
+            <button class="rc-btn-fs" id="rc-btn-fullscreen" type="button">
+                <span aria-hidden="true">⛶</span> Enable Fullscreen
+            </button>
+        </div>
+
+        <!-- Overall status -->
+        <div class="rc-overall rc-overall-checking" id="rc-overall-status"
+             aria-live="polite" role="status">
+            Verifying your browser…
+        </div>
+
+        <!-- Actions -->
+        <div class="rc-actions">
+            <a href="../mock-tests.php" class="rc-btn-cancel" id="rc-btn-cancel">← Back to Tests</a>
+            <button class="rc-btn-start" id="rc-btn-start" type="button" disabled
+                    aria-disabled="true">
+                Begin Assessment
+            </button>
+        </div>
+
+    </div><!-- /rc-card -->
+</div><!-- /rc-overlay -->
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     LOADING OVERLAY  (hidden during readiness; shown while questions load)
+══════════════════════════════════════════════════════════════════════ -->
+<div id="test-loading-overlay" style="display:none">
     <div class="loading-spinner-wrap">
         <div class="loading-spinner"></div>
         <p class="loading-text">Loading your test…</p>
@@ -373,6 +591,8 @@ const API_BASE        = '../backend/assessment/';
 const RESULTS_URL     = 'test-results.php';
 </script>
 
+<script src="proctoring.js"></script>
+
 <!-- ═══════════════════════════════════════════════════════════════════
      ASSESSMENT ENGINE
 ══════════════════════════════════════════════════════════════════════ -->
@@ -416,7 +636,17 @@ document.addEventListener('DOMContentLoaded', function () {
     topbarTitle.textContent    = TEST_TITLE;
     topbarCategory.textContent = TEST_CATEGORY;
 
-    loadQuestions();
+    // ── Stage 6.3: Gate assessment start behind readiness check ──────────
+    // ProctoringReadiness runs all checks. When the candidate passes and
+    // clicks "Begin Assessment", the onSuccess callback fires once:
+    //   1. Shows the loading overlay
+    //   2. Loads questions
+    //   3. Initialises ProctoringEngine (exactly once)
+    ProctoringReadiness.init(SESSION_ID, API_BASE, function onReadinessComplete() {
+        // Show loading overlay while questions fetch
+        document.getElementById('test-loading-overlay').style.display = '';
+        loadQuestions();
+    });
 
     // ── Load questions from API ───────────────────────────────────────────
     function loadQuestions() {
@@ -446,6 +676,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 buildNavGrid();
                 renderQuestion(0);
                 startTimer();
+
+                // Stage 6.3: ProctoringEngine is initialised here — after readiness
+                // completed and questions loaded. This is the single init point.
+                ProctoringEngine.init(SESSION_ID, API_BASE);
             })
             .catch(err => {
                 console.error('loadQuestions error:', err);
@@ -655,6 +889,9 @@ document.addEventListener('DOMContentLoaded', function () {
         fd.append('session_id', SESSION_ID);
         if (isAuto) fd.append('auto', '1');
 
+        // Stop Proctoring
+        ProctoringEngine.stop();
+
         try {
             const res  = await fetch(API_BASE + 'submit_test.php', { method: 'POST', body: fd });
             const data = await res.json();
@@ -687,6 +924,14 @@ document.addEventListener('DOMContentLoaded', function () {
 
 });
 </script>
+
+<!-- Floating Webcam PiP during active test (Stage 6.6.1) -->
+<div id="proc-camera-pip" class="proc-camera-pip" style="display:none;">
+    <video id="proc-camera-pip-video" autoplay muted playsinline></video>
+    <div class="proc-camera-pip-badge">
+        <span class="rc-live-dot"></span> CAMERA
+    </div>
+</div>
 
 </body>
 </html>

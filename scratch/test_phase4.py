@@ -64,7 +64,11 @@ class Phase4AutomatedTests(unittest.TestCase):
         ats_res = ATSScorer.evaluate(self.sample_resume, self.sample_jd)
         enhancements = AIEnhancer.generate_enhancements(structured, self.sample_resume, ats_res)
 
-        unsupported_list = [u["skill"] for u in enhancements["unsupported_skills"]]
+        unsupported_raw = enhancements["unsupported_skills"]
+        if isinstance(unsupported_raw, dict):
+            unsupported_list = [item["skill"] for sublist in unsupported_raw.values() for item in sublist if isinstance(item, dict) and "skill" in item]
+        else:
+            unsupported_list = [u["skill"] for u in unsupported_raw]
         self.assertIn("Docker", unsupported_list)
 
         # Ensure Docker was NOT added to structured resume skills

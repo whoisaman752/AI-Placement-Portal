@@ -54,36 +54,75 @@ if (!empty($errors)) {
 }
 
 // 3. Prepare SQL query
-$stmt = $conn->prepare("
-    INSERT INTO experiences (
-        user_id,
-        placement_year,
-        company,
-        role,
-        rounds,
-        experience,
-        academic_year,
-        package
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-");
-
-if (!$stmt) {
-    die("Database error: " . $conn->error);
+// Ensure submission_source is always set to 'portal' if column exists
+$hasSourceCol = false;
+$colCheck = $conn->query("SHOW COLUMNS FROM experiences LIKE 'submission_source'");
+if ($colCheck && $colCheck->num_rows > 0) {
+    $hasSourceCol = true;
 }
 
-// Bind parameters (i = int, s = string, d = double)
-// Adjust types if placement_year is string in DB (e.g. "issssssd")
-$stmt->bind_param(
-    "iisssssd",
-    $user_id,
-    $placement_year,
-    $company,
-    $role,
-    $rounds,
-    $experience,
-    $academic_year,
-    $package
-);
+if ($hasSourceCol) {
+    $submission_source = 'portal';
+    $stmt = $conn->prepare("
+        INSERT INTO experiences (
+            user_id,
+            placement_year,
+            company,
+            role,
+            rounds,
+            experience,
+            academic_year,
+            package,
+            submission_source
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ");
+
+    if (!$stmt) {
+        die("Database error: " . $conn->error);
+    }
+
+    $stmt->bind_param(
+        "iisssssds",
+        $user_id,
+        $placement_year,
+        $company,
+        $role,
+        $rounds,
+        $experience,
+        $academic_year,
+        $package,
+        $submission_source
+    );
+} else {
+    $stmt = $conn->prepare("
+        INSERT INTO experiences (
+            user_id,
+            placement_year,
+            company,
+            role,
+            rounds,
+            experience,
+            academic_year,
+            package
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ");
+
+    if (!$stmt) {
+        die("Database error: " . $conn->error);
+    }
+
+    $stmt->bind_param(
+        "iisssssd",
+        $user_id,
+        $placement_year,
+        $company,
+        $role,
+        $rounds,
+        $experience,
+        $academic_year,
+        $package
+    );
+}
 
 // 4. Execute query
 if ($stmt->execute()) {

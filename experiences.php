@@ -17,13 +17,15 @@ include "includes/header.php";
         <?php
         $sql = "SELECT e.*, u.name AS student_name
                 FROM experiences e
-                JOIN users u ON e.user_id = u.id
+                LEFT JOIN users u ON e.user_id = u.id
                 ORDER BY e.id DESC";
         $result = $conn->query($sql);
 
         if ($result && $result->num_rows > 0) {
             while ($row = $result->fetch_assoc()) {
                 $rounds = explode(",", $row['rounds']);
+                $isCommunity = empty($row['user_id']) && (($row['submission_source'] ?? '') === 'google_forms');
+                $authorName = $isCommunity ? 'Shared by a placed student' : (!empty($row['student_name']) ? $row['student_name'] : 'Shared by a placed student');
         ?>
                 <div class="col-md-6 col-lg-4">
                     <div class="card exp-card">
@@ -33,9 +35,12 @@ include "includes/header.php";
                         <p class="mb-2 fw-medium" style="color: var(--cc-teal); font-size: 0.95rem;">
                             <?php echo htmlspecialchars($row['role']); ?>
                         </p>
-                        <p class="card-meta">
-                            <?php echo htmlspecialchars($row['student_name']); ?>
-                            · Placed <?php echo htmlspecialchars($row['placement_year']); ?>
+                        <p class="card-meta d-flex align-items-center flex-wrap gap-1">
+                            <span><?php echo htmlspecialchars($authorName); ?></span>
+                            <?php if ($isCommunity) { ?>
+                                <span class="badge bg-light text-secondary border" style="font-size: 0.7rem; font-weight: 500;">Community submission</span>
+                            <?php } ?>
+                            <span>· Placed <?php echo htmlspecialchars($row['placement_year']); ?></span>
                         </p>
 
                         <ul class="rounds-list mb-3">

@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 /**
  * backend/assessment/get_performance.php
  * Phase 5 — Stage 5.5

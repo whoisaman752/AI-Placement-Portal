@@ -29,7 +29,7 @@ $bodyClass = $bodyClass ?? '';
           rel="stylesheet">
 
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css?v=5">
+    <link rel="stylesheet" href="css/style.css?v=<?php echo filemtime(__DIR__ . '/../css/style.css'); ?>">
     <?php if (isset($extraCss)) { echo '<link rel="stylesheet" href="' . htmlspecialchars($extraCss) . '">'; } ?>
 </head>
 

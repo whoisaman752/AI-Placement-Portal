@@ -24,7 +24,7 @@ include "includes/header.php";
                 required>
 
             <label class="form-label" for="company">Company name</label>
-            <input type="text" id="company" name="company" class="form-control" placeholder="Company name" required>
+            <input type="text" id="company" name="company" class="form-control" placeholder="Company name" value="<?php echo htmlspecialchars($_GET['company'] ?? ''); ?>" required>
 
             <label class="form-label" for="role">Job role</label>
             <input type="text" id="role" name="role" class="form-control" placeholder="Job role" required>

@@ -114,6 +114,22 @@ $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 $curl_error = curl_error($ch);
 curl_close($ch);
 
+// Retry once after ensuring service is up if connection dropped
+if (($curl_error || $http_code !== 200) && ($http_code === 0 || $curl_error)) {
+    cv_enhancer_ensure_ai_service_running();
+    $ch = curl_init($ai_service_url);
+    curl_setopt($ch, CURLOPT_POST, true);
+    curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 60);
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
+    $response  = curl_exec($ch);
+    $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $curl_error = curl_error($ch);
+    curl_close($ch);
+}
+
 cv_enhancer_debug_log('generate_suggestions.php:ai_response', 'AI service response', [
     'http_code' => $http_code,
     'curl_error' => $curl_error ?: 'none',

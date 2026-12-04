@@ -211,7 +211,7 @@ r"""
                 dates = esc(proj.get("dates", ""))
                 bullets = proj.get("bullets", [])
 
-                head_title = f"{p_name} $|$ \\emph{{{tech}}}" if tech else p_name
+                head_title = f"\\textbf{{{p_name}}} $|$ \\emph{{{tech}}}" if tech else f"\\textbf{{{p_name}}}"
                 b_items = "\n        ".join([f"\\resumeItem{{{esc(b)}}}" for b in bullets if b.strip()])
                 proj_blocks.append(
 f"""\\resumeProjectHeading{{{head_title}}}{{{dates}}}

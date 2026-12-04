@@ -3,6 +3,7 @@ session_start();
 header('Content-Type: application/json');
 
 require_once '../config.php';
+require_once __DIR__ . '/../cv/cv_helpers.php';
 
 // 1. Enforce Authentication
 if (!isset($_SESSION['user_id'])) {
@@ -31,7 +32,7 @@ if ($resume_id <= 0) {
 }
 
 // 2. Security Check: Verify user ownership of the resume
-$stmt = $conn->prepare("SELECT id, file_name, extracted_text FROM resumes WHERE id = ? AND user_id = ?");
+$stmt = $conn->prepare("SELECT id, file_name, file_path, extracted_text FROM resumes WHERE id = ? AND user_id = ?");
 $stmt->bind_param("ii", $resume_id, $user_id);
 $stmt->execute();
 $res_result = $stmt->get_result();
@@ -47,6 +48,19 @@ $resume = $res_result->fetch_assoc();
 $stmt->close();
 
 $extracted_text = trim($resume['extracted_text'] ?? '');
+
+// Re-extract if text is low-quality or raw PDF syntax
+if (cv_enhancer_is_garbage_text($extracted_text) && !empty($resume['file_path'])) {
+    $abs_path = __DIR__ . '/../../' . ltrim($resume['file_path'], '/\\');
+    $reextracted = cv_enhancer_reextract_text($abs_path, $resume['file_name']);
+    if (!empty($reextracted)) {
+        $extracted_text = $reextracted;
+        $upd = $conn->prepare("UPDATE resumes SET extracted_text = ? WHERE id = ? AND user_id = ?");
+        $upd->bind_param("sii", $extracted_text, $resume_id, $user_id);
+        $upd->execute();
+        $upd->close();
+    }
+}
 
 if (empty($extracted_text)) {
     echo json_encode(['success' => false, 'message' => 'The uploaded resume contains no extractable text. Please upload a clear PDF or DOCX file.']);
@@ -66,6 +80,7 @@ $analysis    = null;
 $engine_used = 'Python Flask AI Service';
 $curl_error  = '';
 
+cv_enhancer_ensure_ai_service_running();
 $ch      = curl_init('http://127.0.0.1:5000/analyze');
 $payload = json_encode([
     'resume_text' => $extracted_text,

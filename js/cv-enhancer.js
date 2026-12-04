@@ -532,12 +532,16 @@ document.addEventListener('DOMContentLoaded', () => {
         // Preview & Download URLs
         const previewIframe = document.getElementById('pdfPreviewFrame');
         const downloadLink = document.getElementById('downloadPdfBtn');
+        const openNewTabBtn = document.getElementById('openNewTabBtn');
 
         if (previewIframe) {
             previewIframe.src = `backend/cv/preview_cv.php?id=${data.enhanced_id}`;
         }
         if (downloadLink) {
             downloadLink.href = `backend/cv/download_cv.php?id=${data.enhanced_id}`;
+        }
+        if (openNewTabBtn) {
+            openNewTabBtn.href = `backend/cv/preview_cv.php?id=${data.enhanced_id}`;
         }
     }
 

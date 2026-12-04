@@ -389,34 +389,34 @@ function roleLabel(string $role): string {
                     </div>
                 </div>
 
-                <!-- Mock Tests — not yet implemented -->
+                <!-- Mock Tests — links to mock-tests.php -->
                 <div class="col-sm-6 col-md-4">
-                    <div class="card h-100" style="opacity: 0.65;">
+                    <div class="card h-100">
                         <div class="card-body p-3 d-flex flex-column">
                             <div class="profile-tool-icon mb-2">📝</div>
                             <h4 class="h6 mb-1" style="color: var(--cc-navy);">Mock Tests</h4>
                             <p class="text-muted mb-3" style="font-size: 0.82rem; flex: 1;">
                                 Practice aptitude and coding rounds.
                             </p>
-                            <span class="btn btn-outline-primary btn-sm disabled" aria-disabled="true">
-                                Coming Soon
-                            </span>
+                            <a href="mock-tests.php" class="btn btn-outline-primary btn-sm">
+                                Take Tests →
+                            </a>
                         </div>
                     </div>
                 </div>
 
-                <!-- Performance — not yet implemented -->
+                <!-- Performance — links to performance.php -->
                 <div class="col-sm-6 col-md-4">
-                    <div class="card h-100" style="opacity: 0.65;">
+                    <div class="card h-100">
                         <div class="card-body p-3 d-flex flex-column">
                             <div class="profile-tool-icon mb-2">📊</div>
                             <h4 class="h6 mb-1" style="color: var(--cc-navy);">Performance</h4>
                             <p class="text-muted mb-3" style="font-size: 0.82rem; flex: 1;">
                                 Track your test performance over time.
                             </p>
-                            <span class="btn btn-outline-primary btn-sm disabled" aria-disabled="true">
-                                Coming Soon
-                            </span>
+                            <a href="performance.php" class="btn btn-outline-primary btn-sm">
+                                View Analytics →
+                            </a>
                         </div>
                     </div>
                 </div>

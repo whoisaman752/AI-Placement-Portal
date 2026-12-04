@@ -40,7 +40,10 @@ include 'includes/header.php';
             </div>
         </div>
 
-    <?php } else { ?>
+    <?php } else { 
+        require_once __DIR__ . '/backend/cv/cv_helpers.php';
+        cv_enhancer_ensure_ai_service_running();
+    ?>
 
         <!-- STEP 1: SELECT RESUME & TARGET JD -->
         <div class="row justify-content-center mb-4">
@@ -154,73 +157,80 @@ include 'includes/header.php';
         <div id="comparisonContainer" class="row justify-content-center d-none mb-5">
             <div class="col-lg-10">
 
-                <div class="card shadow-sm border-0 rounded-4 mb-4 bg-gradient text-white overflow-hidden" style="background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);">
+                <div class="card shadow-sm border-0 rounded-4 mb-4">
                     <div class="card-body p-4 p-md-5">
 
-                        <div class="row align-items-center text-center g-4 mb-4">
-                            <div class="col-6 border-end border-white-50">
-                                <span class="text-white-50 text-uppercase fw-semibold small">Original ATS Score</span>
-                                <div class="display-3 fw-bold my-1" id="beforeScore">0%</div>
-                            </div>
-                            <div class="col-6">
-                                <span class="text-white-50 text-uppercase fw-semibold small">Enhanced ATS Score</span>
-                                <div class="display-3 fw-bold my-1 text-warning" id="afterScore">0%</div>
-                            </div>
-                        </div>
-
                         <div class="text-center mb-4">
-                            <span id="scoreDelta" class="badge bg-success fs-6 px-3 py-2 rounded-pill">+0 Points Improvement</span>
+                            <span id="scoreDelta" class="badge bg-success fs-6 px-3 py-2 rounded-pill shadow-sm">+0 Points Improvement</span>
                         </div>
 
-                        <!-- CATEGORY BREAKDOWNS -->
+                        <!-- SIDE-BY-SIDE HIGH-CONTRAST SCORE COMPARISON -->
+                        <div class="row align-items-stretch text-center g-4 mb-4">
+                            <div class="col-md-6">
+                                <div class="p-4 bg-light border rounded-4 h-100 d-flex flex-column justify-content-center align-items-center">
+                                    <span class="text-muted text-uppercase fw-semibold small">Original ATS Score</span>
+                                    <div class="display-3 fw-bold my-2 text-secondary" id="beforeScore">0%</div>
+                                    <span class="badge bg-secondary-subtle text-secondary px-3 py-1 rounded-pill small">Baseline Measurement</span>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="p-4 bg-success-subtle border border-success-subtle rounded-4 h-100 d-flex flex-column justify-content-center align-items-center">
+                                    <span class="text-success text-uppercase fw-semibold small">Enhanced ATS Score</span>
+                                    <div class="display-3 fw-bold my-2 text-success" id="afterScore">0%</div>
+                                    <span class="badge bg-success text-white px-3 py-1 rounded-pill small">Optimized & ATS Verified</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- DIMENSION BREAKDOWN PROGRESS BARS -->
                         <div class="row g-3">
                             <div class="col-md-6">
-                                <div class="d-flex justify-content-between small mb-1">
+                                <div class="d-flex justify-content-between text-dark fw-medium small mb-1">
                                     <span>Technical Skill Match</span>
-                                    <span id="valCompTech" class="fw-bold">0%</span>
+                                    <span id="valCompTech" class="fw-bold text-primary">0%</span>
                                 </div>
-                                <div class="progress bg-white bg-opacity-25" style="height: 8px;">
-                                    <div id="barCompTech" class="progress-bar bg-warning" style="width: 0%"></div>
+                                <div class="progress bg-secondary-subtle" style="height: 8px;">
+                                    <div id="barCompTech" class="progress-bar bg-primary rounded-pill" style="width: 0%"></div>
                                 </div>
                             </div>
 
                             <div class="col-md-6">
-                                <div class="d-flex justify-content-between small mb-1">
+                                <div class="d-flex justify-content-between text-dark fw-medium small mb-1">
                                     <span>Keyword & Phrase Match</span>
-                                    <span id="valCompKw" class="fw-bold">0%</span>
+                                    <span id="valCompKw" class="fw-bold text-primary">0%</span>
                                 </div>
-                                <div class="progress bg-white bg-opacity-25" style="height: 8px;">
-                                    <div id="barCompKw" class="progress-bar bg-warning" style="width: 0%"></div>
+                                <div class="progress bg-secondary-subtle" style="height: 8px;">
+                                    <div id="barCompKw" class="progress-bar bg-primary rounded-pill" style="width: 0%"></div>
                                 </div>
                             </div>
 
                             <div class="col-md-6">
-                                <div class="d-flex justify-content-between small mb-1">
+                                <div class="d-flex justify-content-between text-dark fw-medium small mb-1">
                                     <span>JD Semantic Similarity</span>
-                                    <span id="valCompSim" class="fw-bold">0%</span>
+                                    <span id="valCompSim" class="fw-bold text-primary">0%</span>
                                 </div>
-                                <div class="progress bg-white bg-opacity-25" style="height: 8px;">
-                                    <div id="barCompSim" class="progress-bar bg-warning" style="width: 0%"></div>
+                                <div class="progress bg-secondary-subtle" style="height: 8px;">
+                                    <div id="barCompSim" class="progress-bar bg-primary rounded-pill" style="width: 0%"></div>
                                 </div>
                             </div>
 
                             <div class="col-md-6">
-                                <div class="d-flex justify-content-between small mb-1">
+                                <div class="d-flex justify-content-between text-dark fw-medium small mb-1">
                                     <span>Resume Structure & Completeness</span>
-                                    <span id="valCompStruct" class="fw-bold">0%</span>
+                                    <span id="valCompStruct" class="fw-bold text-primary">0%</span>
                                 </div>
-                                <div class="progress bg-white bg-opacity-25" style="height: 8px;">
-                                    <div id="barCompStruct" class="progress-bar bg-warning" style="width: 0%"></div>
+                                <div class="progress bg-secondary-subtle" style="height: 8px;">
+                                    <div id="barCompStruct" class="progress-bar bg-primary rounded-pill" style="width: 0%"></div>
                                 </div>
                             </div>
 
                             <div class="col-md-6">
-                                <div class="d-flex justify-content-between small mb-1">
+                                <div class="d-flex justify-content-between text-dark fw-medium small mb-1">
                                     <span>Role Alignment & Experience</span>
-                                    <span id="valCompExp" class="fw-bold">0%</span>
+                                    <span id="valCompExp" class="fw-bold text-primary">0%</span>
                                 </div>
-                                <div class="progress bg-white bg-opacity-25" style="height: 8px;">
-                                    <div id="barCompExp" class="progress-bar bg-warning" style="width: 0%"></div>
+                                <div class="progress bg-secondary-subtle" style="height: 8px;">
+                                    <div id="barCompExp" class="progress-bar bg-primary rounded-pill" style="width: 0%"></div>
                                 </div>
                             </div>
                         </div>
@@ -230,15 +240,20 @@ include 'includes/header.php';
 
                 <!-- PREVIEW & DOWNLOAD CARD -->
                 <div class="card shadow-sm border-0 rounded-4">
-                    <div class="card-header bg-transparent border-0 pt-4 px-4 pb-0 d-flex justify-content-between align-items-center">
+                    <div class="card-header bg-transparent border-0 pt-4 px-4 pb-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
                         <h5 class="fw-bold mb-0">📄 Enhanced Jake's Resume PDF Preview</h5>
-                        <a id="downloadPdfBtn" href="#" target="_blank" class="btn btn-primary rounded-pill px-4 fw-semibold">
-                            📥 Download Enhanced CV (PDF)
-                        </a>
+                        <div class="d-flex gap-2">
+                            <a id="openNewTabBtn" href="#" target="_blank" class="btn btn-outline-secondary rounded-pill px-3">
+                                🖨️ Open in New Tab
+                            </a>
+                            <a id="downloadPdfBtn" href="#" target="_blank" class="btn btn-primary rounded-pill px-4 shadow-sm">
+                                📥 Download PDF
+                            </a>
+                        </div>
                     </div>
                     <div class="card-body p-4 text-center">
-                        <div class="ratio ratio-16x9 rounded-3 overflow-hidden border">
-                            <iframe id="pdfPreviewFrame" src="" title="Enhanced CV Preview"></iframe>
+                        <div class="rounded-3 overflow-hidden border" style="height: 780px; background: #525659;">
+                            <iframe id="pdfPreviewFrame" src="" title="Enhanced CV Preview" style="width: 100%; height: 100%; border: none;"></iframe>
                         </div>
                     </div>
                 </div>

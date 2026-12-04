@@ -1,0 +1,14 @@
+[Unit]
+Description=CollegeConnect Python AI ATS & CV Enhancement Engine
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/archit/Downloads/placement-portal (1)/placement-portal/ai-service
+ExecStart=/usr/bin/python3 app.py
+Restart=always
+RestartSec=3
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target

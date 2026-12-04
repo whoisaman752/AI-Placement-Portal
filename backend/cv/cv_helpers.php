@@ -50,10 +50,100 @@ function cv_enhancer_is_garbage_text($text) {
     return false;
 }
 
+function cv_enhancer_find_python() {
+    if ($py = getenv('PYTHON_PATH')) {
+        if (file_exists($py)) return $py;
+    }
+
+    if (strncasecmp(PHP_OS, 'WIN', 3) === 0) {
+        $user_profile = getenv('USERPROFILE') ?: 'C:\Users\Hp';
+        $candidates = [
+            $user_profile . '\AppData\Local\Programs\Python\Python312\python.exe',
+            $user_profile . '\AppData\Local\Programs\Python\Python311\python.exe',
+            $user_profile . '\AppData\Local\Programs\Python\Python310\python.exe',
+            'C:\Python312\python.exe',
+            'C:\Python311\python.exe',
+            'C:\Python310\python.exe',
+        ];
+        foreach ($candidates as $cand) {
+            if (file_exists($cand)) return $cand;
+        }
+
+        $where = trim((string)@shell_exec('where python.exe 2>nul'));
+        if ($where) {
+            $lines = explode("\n", str_replace("\r", "", $where));
+            foreach ($lines as $line) {
+                $line = trim($line);
+                if ($line && file_exists($line) && !str_contains(strtolower($line), 'windowsapps')) {
+                    return $line;
+                }
+            }
+        }
+        return 'python';
+    }
+
+    $candidates = ['/usr/bin/python3', '/usr/local/bin/python3', 'python3', 'python'];
+    foreach ($candidates as $cand) {
+        if (file_exists($cand)) return $cand;
+    }
+    return 'python3';
+}
+
+function cv_enhancer_is_service_alive($url = 'http://127.0.0.1:5000/health') {
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 1,
+        CURLOPT_CONNECTTIMEOUT => 1,
+    ]);
+    $res = curl_exec($ch);
+    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    return ($code === 200);
+}
+
+function cv_enhancer_ensure_ai_service_running() {
+    if (cv_enhancer_is_service_alive()) {
+        return true;
+    }
+
+    $ai_script = realpath(__DIR__ . '/../../ai-service/app.py');
+    if (!$ai_script || !file_exists($ai_script)) {
+        return false;
+    }
+
+    $log_dir = dirname($ai_script) . '/../logs';
+    if (!is_dir($log_dir)) {
+        @mkdir($log_dir, 0755, true);
+    }
+    $log_path = $log_dir . '/ai_service.log';
+
+    $python = cv_enhancer_find_python();
+
+    if (strncasecmp(PHP_OS, 'WIN', 3) === 0) {
+        $cmd = "start \"\" /B \"" . $python . "\" \"" . $ai_script . "\" > \"" . $log_path . "\" 2>&1";
+        pclose(popen("cmd.exe /c " . $cmd, "r"));
+    } else {
+        $cmd = "nohup \"" . $python . "\" \"" . $ai_script . "\" > \"" . $log_path . "\" 2>&1 &";
+        exec($cmd);
+    }
+
+    for ($i = 0; $i < 10; $i++) {
+        usleep(500000);
+        if (cv_enhancer_is_service_alive()) {
+            return true;
+        }
+    }
+
+    return cv_enhancer_is_service_alive();
+}
+
 function cv_enhancer_reextract_text($abs_path, $file_name) {
     if (!is_file($abs_path)) {
         return '';
     }
+
+    cv_enhancer_ensure_ai_service_running();
 
     $ch = curl_init('http://127.0.0.1:5000/extract');
     curl_setopt_array($ch, [
@@ -87,6 +177,7 @@ function cv_enhancer_reextract_text($abs_path, $file_name) {
 }
 
 function cv_enhancer_ai_service_url($path) {
+    cv_enhancer_ensure_ai_service_running();
     $base = getenv('AI_SERVICE_URL') ?: 'http://127.0.0.1:5000';
     return rtrim($base, '/') . $path;
 }
